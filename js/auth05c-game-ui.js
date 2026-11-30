@@ -1,5 +1,5 @@
 /** AUTH05C: sole browser game runtime. No public catalog, local Player ID or anonymous results. */
-import {playerAuthUI} from './player-auth-ui.js';
+import {playerAuthUI} from './player-auth-ui.js?v=auth05c2';
 import {accountPlayability,PlayerAuthError} from './player-auth.js';
 import {initializeThemeController} from './theme-controller.js';
 import {AnswerFeedbackController} from './answer-feedback.js';

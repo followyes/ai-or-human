@@ -29,6 +29,11 @@ export class PlayerAuthUI {
       if (event.target === this.backdrop) this.close();
     });
     this.dialog.addEventListener('click', event => {
+      const toggle = event.target.closest('[data-account-password-toggle]');
+      if (toggle) {
+        if (!this.busy) this.setPasswordVisibility(toggle,toggle.getAttribute('aria-pressed')!=='true');
+        return;
+      }
       const nav = event.target.closest('[data-account-view]');
       if (nav && !this.busy) this.show(nav.dataset.accountView);
     });
@@ -69,8 +74,25 @@ export class PlayerAuthUI {
     });
   }
 
+  setPasswordVisibility(toggle,visible) {
+    const input=this.doc.getElementById(toggle.dataset.accountPasswordToggle);
+    if (!input || (input.name!=='password' && input.name!=='confirmPassword')) return;
+    input.type=visible?'text':'password';
+    toggle.setAttribute('aria-pressed',String(visible));
+    const action=visible?'Ukryj hasło':'Pokaż hasło';
+    toggle.setAttribute('aria-label',action);
+    toggle.title=action;
+  }
+
+  maskPasswords() {
+    for (const toggle of this.dialog.querySelectorAll('[data-account-password-toggle]')) {
+      this.setPasswordVisibility(toggle,false);
+    }
+  }
+
   show(view, {preserveMessage = false} = {}) {
     if (!TITLES[view]) return;
+    this.maskPasswords();
     this.view = view;
     this.heading.textContent = TITLES[view];
     for (const panel of this.panels) {
@@ -108,9 +130,10 @@ export class PlayerAuthUI {
     if (!this.opened || this.busy) return;
     this.backdrop.hidden = true; this.opened = false;
     this.doc.body.classList.remove('is-account-dialog-open');
+    this.maskPasswords();
     // Never keep passwords or plaintext activation codes in a hidden form.
     for (const input of this.dialog.querySelectorAll('input')) {
-      if (input.type === 'password' || input.name === 'code') input.value = '';
+      if (input.name === 'password' || input.name === 'confirmPassword' || input.name === 'code') input.value = '';
     }
     this.notice('');
     this.previousFocus?.focus?.({preventScroll:true});

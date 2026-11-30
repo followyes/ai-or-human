@@ -8,6 +8,7 @@ import {
   validatePlayerName, validatePlayerPassword, parsePlayerAuthHash,
   PLAYER_AUTH_STORAGE_KEY, REGISTRATION_RETRY_STORAGE_KEY
 } from '../js/player-auth.js';
+import {PlayerAuthUI} from '../js/player-auth-ui.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)),'..');
 const config = {projectUrl:'https://example.supabase.co',publishableKey:'sb_publishable_TEST_ABCDEFGHIJKLMNOPQRSTUVWXYZ'};
@@ -58,7 +59,7 @@ test('AUTH-04 registration retries same UUID after lost response; never stores r
     return json({status:'registered_active'},201);
   },stored,retry);
   const input={code,email:'SOMEONE@example.com',password:'good-password-for-test',playerName:'Pixel_Fox'};
-  await assert.rejects(api.register(input),e=>e instanceof PlayerAuthError && e.code==='NETWORK');
+  await assert.rejects(api.register(input),e=>e instanceof PlayerAuthError && e.code==='NETWORK' && /rejestracją/.test(e.message));
   const pending=retry.getItem(REGISTRATION_RETRY_STORAGE_KEY);
   assert.ok(pending);
   assert.ok(!pending.includes(code));
@@ -146,13 +147,23 @@ test('AUTH-04A code-only flow never triggers SMTP/recovery endpoints or accepts 
   assert.doesNotMatch(register,/auth\.admin\.inviteUserByEmail/);
 });
 
+test('AUTH05C.2 public code-registration endpoint requires JWT verification OFF and CORS preflight',()=>{
+  const configToml=readFileSync(join(root,'supabase/config.toml'),'utf8');
+  const http=readFileSync(join(root,'supabase/functions/_shared/http.ts'),'utf8');
+  assert.match(configToml,/\[functions\.auth02-register\]\s*verify_jwt = false/);
+  assert.match(configToml,/\[functions\.auth02-admin\]\s*verify_jwt = true/);
+  assert.match(configToml,/\[functions\.auth05-game\]\s*verify_jwt = true/);
+  assert.match(http,/DEFAULT_ALLOWED_ORIGIN = 'https:\/\/followyes\.github\.io'/);
+  assert.match(http,/if \(req\.method==='OPTIONS'\) return new Response\(null,\{status:204,headers:corsHeaders\(origin\)\}\)/);
+});
+
 test('AUTH04 legacy UI stays isolated from AUTH05C preview; Admin codes reveal on demand',()=>{
   const html=readFileSync(join(root,'index.html'),'utf8');
   const css=readFileSync(join(root,'css/style.css'),'utf8');
   const admin=readFileSync(join(root,'js/admin-users-ui.js'),'utf8');
   const adminHtml=readFileSync(join(root,'admin/index.html'),'utf8');
   assert.match(html,/id="account-dialog"[^>]+role="dialog"[^>]+aria-modal="true"/);
-  assert.match(html,/player-auth-ui\.js\?v=auth-04a/);
+  assert.match(html,/player-auth-ui\.js\?v=auth05c2/);
   assert.match(html,/data-account-panel="register"/);
   assert.doesNotMatch(html,/data-account-panel="(update|forgot|resend|confirm)"/);
   assert.match(html,/Na razie nie ma odzyskiwania hasła/);
@@ -164,4 +175,54 @@ test('AUTH04 legacy UI stays isolated from AUTH05C preview; Admin codes reveal o
   assert.match(adminHtml,/id="users-toast"[^>]+aria-live="polite"/);
   assert.doesNotMatch(adminHtml,/value="revoked">Unieważnione/);
   assert.equal((adminHtml.match(/data-users-choice/g) || []).length,5);
+});
+
+test('AUTH05C.2 password eyes are present in login and both registration fields on root and preview',()=>{
+  const fields=[
+    ['account-login-password','password','current-password'],
+    ['account-register-password','password','new-password'],
+    ['account-register-confirm-password','confirmPassword','new-password']
+  ];
+  for(const page of ['index.html','preview/index.html']) {
+    const html=readFileSync(join(root,page),'utf8');
+    for(const [id,name,autocomplete] of fields) {
+      assert.match(html,new RegExp(`<input id="${id}" name="${name}" type="password" autocomplete="${autocomplete}"`));
+      assert.match(html,new RegExp(`type="button" data-account-password-toggle="${id}"[\\s\\S]*?aria-label="Pokaż hasło" aria-pressed="false"`));
+    }
+    assert.equal((html.match(/class="account-password-toggle"/g)||[]).length,3);
+  }
+  const uiSource=readFileSync(join(root,'js/player-auth-ui.js'),'utf8');
+  assert.match(uiSource,/event\.target\.closest\('\[data-account-password-toggle\]'\)/);
+});
+
+test('AUTH05C.2 visibility toggle updates accessibility and closing always clears revealed secrets',()=>{
+  const ids=['account-login-password','account-register-password','account-register-confirm-password'];
+  const inputs=new Map(ids.map((id,i)=>[id,{name:i===2?'confirmPassword':'password',type:'password',value:'secret-'+i}]));
+  const toggles=ids.map(id=>({
+    dataset:{accountPasswordToggle:id},title:'Pokaż hasło',attrs:{'aria-pressed':'false'},
+    setAttribute(name,value){this.attrs[name]=value;},getAttribute(name){return this.attrs[name];}
+  }));
+  const codeInput={name:'code',type:'text',value:'a-test-code'};
+  const ui=Object.create(PlayerAuthUI.prototype);
+  ui.doc={getElementById:id=>inputs.get(id),body:{classList:{remove(){}}}};
+  ui.dialog={querySelectorAll:selector=>selector==='[data-account-password-toggle]'?toggles:
+    selector==='input'?[...inputs.values(),codeInput]:[]};
+  ui.backdrop={hidden:false};ui.opened=true;ui.busy=false;ui.notice=()=>{};
+  ui.setPasswordVisibility(toggles[1],true);
+  assert.equal(inputs.get(ids[1]).type,'text');
+  assert.equal(toggles[1].attrs['aria-pressed'],'true');
+  assert.equal(toggles[1].attrs['aria-label'],'Ukryj hasło');
+  ui.maskPasswords();
+  assert.equal(inputs.get(ids[1]).type,'password');
+  assert.equal(toggles[1].attrs['aria-pressed'],'false');
+  ui.setPasswordVisibility(toggles[0],true);
+  ui.setPasswordVisibility(toggles[2],true);
+  ui.close();
+  assert.equal(ui.opened,false);
+  assert.equal(ui.backdrop.hidden,true);
+  assert.deepEqual([...inputs.values()].map(value=>[value.type,value.value]),[
+    ['password',''],['password',''],['password','']
+  ]);
+  assert.equal(codeInput.value,'');
+  assert.ok(toggles.every(toggle=>toggle.attrs['aria-pressed']==='false'));
 });

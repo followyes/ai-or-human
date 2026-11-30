@@ -153,7 +153,9 @@ export class PlayerAuthService {
           ? (path.startsWith('/functions/v1/auth02-register')
             ? 'Serwer nie odpowiedział. Ponów rejestrację z tym samym kodem.'
             : 'Serwer nie odpowiedział. Spróbuj ponownie.')
-          : 'Brak połączenia z serwerem.');
+          : (path.startsWith('/functions/v1/auth02-register')
+            ? 'Nie udało się połączyć z rejestracją. Ponów próbę z tym samym kodem.'
+            : 'Brak połączenia z serwerem.'));
     } finally {
       clearTimeout(timer);
     }

@@ -22,7 +22,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%2320272d%27/%3E%3Ctext x=%2732%27 y=%2741%27 text-anchor=%27middle%27 font-family=%27Arial,sans-serif%27 font-size=%2730%27 font-weight=%27700%27 fill=%27white%27%3EAI%3C/text%3E%3C/svg%3E">
   <link rel="preload" as="image" type="image/webp" href="./assets/game/card-back-dark.webp">
   <link rel="preload" as="image" type="image/webp" href="./assets/game/card-back-light.webp">
-  <link rel="stylesheet" href="./css/style.css?v=1.7.1b-r2-5-1">
+  <link rel="stylesheet" href="./css/style.css?v=auth05c2">
 </head>
 <body data-public-view="mode-select">
   <div class="game-atmosphere" id="game-atmosphere" aria-hidden="true">
@@ -383,7 +383,20 @@
 
       <form id="account-login-form" class="account-form" data-account-panel="login" autocomplete="on">
         <label>E-mail <input name="email" type="email" autocomplete="email" required maxlength="254"></label>
-        <label>Hasło <input name="password" type="password" autocomplete="current-password" required></label>
+        <div class="account-field">
+          <label for="account-login-password">Hasło</label>
+          <div class="account-password-field">
+            <input id="account-login-password" name="password" type="password" autocomplete="current-password" required>
+            <button class="account-password-toggle" type="button" data-account-password-toggle="account-login-password"
+                    aria-label="Pokaż hasło" aria-pressed="false" title="Pokaż hasło">
+              <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+                <path d="M2.3 12s3.5-6 9.7-6 9.7 6 9.7 6-3.5 6-9.7 6-9.7-6-9.7-6Z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+                <path class="account-eye-slash" d="M3 21 21 3"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
         <button class="account-primary" type="submit">Zaloguj się</button>
         <div class="account-links">
           <button type="button" data-account-view="register">Zarejestruj się</button>
@@ -394,8 +407,34 @@
         <label>Kod aktywacyjny <input name="code" type="text" autocomplete="off" required spellcheck="false" autocapitalize="characters"></label>
         <label>Nazwa gracza <input name="playerName" type="text" autocomplete="nickname" maxlength="20" required spellcheck="false"></label>
         <label>E-mail (adres logowania) <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
-        <label>Hasło <input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
-        <label>Powtórz hasło <input name="confirmPassword" type="password" autocomplete="new-password" minlength="12" required></label>
+        <div class="account-field">
+          <label for="account-register-password">Hasło</label>
+          <div class="account-password-field">
+            <input id="account-register-password" name="password" type="password" autocomplete="new-password" minlength="12" required>
+            <button class="account-password-toggle" type="button" data-account-password-toggle="account-register-password"
+                    aria-label="Pokaż hasło" aria-pressed="false" title="Pokaż hasło">
+              <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+                <path d="M2.3 12s3.5-6 9.7-6 9.7 6 9.7 6-3.5 6-9.7 6-9.7-6-9.7-6Z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+                <path class="account-eye-slash" d="M3 21 21 3"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="account-field">
+          <label for="account-register-confirm-password">Powtórz hasło</label>
+          <div class="account-password-field">
+            <input id="account-register-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" required>
+            <button class="account-password-toggle" type="button" data-account-password-toggle="account-register-confirm-password"
+                    aria-label="Pokaż hasło" aria-pressed="false" title="Pokaż hasło">
+              <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+                <path d="M2.3 12s3.5-6 9.7-6 9.7 6 9.7 6-3.5 6-9.7 6-9.7-6-9.7-6Z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+                <path class="account-eye-slash" d="M3 21 21 3"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
         <p class="account-password-notice">Na razie nie ma odzyskiwania hasła. Zapisz je w menedżerze haseł.</p>
         <button class="account-primary" type="submit">Utwórz konto</button>
         <div class="account-links"><button type="button" data-account-view="login">Mam już konto</button></div>
@@ -409,7 +448,7 @@
     </section>
   </div>
 
-  <script type="module" src="./js/player-auth-ui.js?v=auth-04a"></script>
-  <script type="module" src="./js/game.js?v=1.7.1b-r2-5-1"></script>
+  <script type="module" src="./js/player-auth-ui.js?v=auth05c2"></script>
+  <script type="module" src="./js/game.js?v=auth05c2"></script>
 </body>
 </html>
