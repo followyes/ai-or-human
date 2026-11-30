@@ -7,7 +7,7 @@ import {
   PlayerAuthService, PlayerAuthError, normalizeActivationCode,
   validatePlayerName, validatePlayerPassword, parsePlayerAuthHash,
   PLAYER_AUTH_STORAGE_KEY, REGISTRATION_RETRY_STORAGE_KEY
-} from '../js/player-auth.js';
+} from '../js/player-auth.js?v=auth05c5';
 import {PlayerAuthUI} from '../js/player-auth-ui.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)),'..');
@@ -33,6 +33,32 @@ const json = (data,status=200) => new Response(JSON.stringify(data),{
 });
 const service = (fetchImpl,storage=memory(),retryStorage=memory(),options={}) =>
   new PlayerAuthService({config,fetchImpl,storage,retryStorage,...options});
+
+test('AUTH05C.5 default browser fetch retains its Window receiver for probes and authenticated requests',async()=>{
+  const originalFetch=globalThis.fetch;
+  const calls=[];
+  // Real Window.fetch is receiver-sensitive; earlier arrow mocks hid this regression.
+  globalThis.fetch=function(url,options){
+    if(this!==globalThis) throw new TypeError('Illegal invocation');
+    calls.push({url:String(url),options});
+    return Promise.resolve(options.method==='GET'
+      ? json({error:'METHOD_NOT_ALLOWED'},405)
+      : json({ok:true}));
+  };
+  try {
+    const api=new PlayerAuthService({config,storage:memory(),retryStorage:memory()});
+    const check=await api.diagnoseRegistrationTransport();
+    assert.equal(check.verdict,'GET_AND_PREFLIGHT_OK');
+    const response=await api.request('/auth/v1/token?grant_type=password',{
+      method:'POST',body:{grant_type:'test'}
+    });
+    assert.deepEqual(response,{ok:true});
+    assert.equal(calls.length,3);
+    assert.ok(calls.every(call=>call.url.startsWith(config.projectUrl)));
+    assert.ok(calls.slice(0,2).every(call=>call.options.method==='GET'));
+    assert.equal(calls[2].options.method,'POST');
+  } finally { globalThis.fetch=originalFetch; }
+});
 
 test('AUTH-04 invitation fragment only prefills form, never redeems the code',()=>{
   assert.equal(parsePlayerAuthHash('#register='+encodeURIComponent(code)).code, code);
@@ -163,7 +189,7 @@ test('AUTH04 legacy UI stays isolated from AUTH05C preview; Admin codes reveal o
   const admin=readFileSync(join(root,'js/admin-users-ui.js'),'utf8');
   const adminHtml=readFileSync(join(root,'admin/index.html'),'utf8');
   assert.match(html,/id="account-dialog"[^>]+role="dialog"[^>]+aria-modal="true"/);
-  assert.match(html,/player-auth-ui\.js\?v=auth05c4/);
+  assert.match(html,/player-auth-ui\.js\?v=auth05c5/);
   assert.match(html,/data-account-panel="register"/);
   assert.doesNotMatch(html,/data-account-panel="(update|forgot|resend|confirm)"/);
   assert.match(html,/Na razie nie ma odzyskiwania hasła/);
@@ -385,9 +411,11 @@ test('AUTH05C.4 connectivity test is available before registering, only inside t
     assert.match(html,/id="account-connectivity" class="account-connectivity">/);
     assert.match(html,/id="account-connectivity-check" type="button">Sprawdź połączenie/);
     assert.match(html,/id="account-connectivity-result"[^>]+aria-live="polite" hidden/);
-    assert.match(html,/style\.css\?v=auth05c4/);
+    assert.match(html,/style\.css\?v=auth05c5/);
     assert.ok(html.indexOf('id="account-connectivity"')>html.indexOf('id="account-register-form"'));
     assert.ok(html.indexOf('id="account-connectivity"')<html.indexOf('data-account-panel="account"'));
   }
-  assert.match(readFileSync(join(root,'js/auth05c-game-ui.js'),'utf8'),/player-auth-ui\.js\?v=auth05c4/);
+  assert.match(readFileSync(join(root,'js/auth05c-game-ui.js'),'utf8'),/player-auth-ui\.js\?v=auth05c5/);
+  assert.match(readFileSync(join(root,'js/player-auth-ui.js'),'utf8'),/from '\.\/player-auth\.js\?v=auth05c5'/);
+  assert.match(readFileSync(join(root,'js/auth05c-game-ui.js'),'utf8'),/from '\.\/player-auth\.js\?v=auth05c5'/);
 });

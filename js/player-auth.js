@@ -103,7 +103,10 @@ async function digestRegistrationIdentity(code, email, name, webCrypto) {
 
 export class PlayerAuthService {
   constructor({
-    config = SUPABASE_PUBLIC_CONFIG, fetchImpl = globalThis.fetch,
+    // Window.fetch needs its Window receiver. An extracted function invoked as
+    // this.fetchImpl(...) otherwise throws "Illegal invocation" before any HTTP.
+    // Keep explicitly injected fetch mocks unchanged for isolated testing.
+    config = SUPABASE_PUBLIC_CONFIG, fetchImpl = (...args) => globalThis.fetch(...args),
     storage = globalThis.localStorage, retryStorage = globalThis.sessionStorage,
     webCrypto = globalThis.crypto, now = () => Date.now()
   } = {}) {
