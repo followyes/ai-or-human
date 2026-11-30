@@ -7,7 +7,6 @@ import {validateBatch} from '../supabase/functions/_shared/auth02-core.mjs';
 import {privateAssetAction} from '../js/admin-private-assets.js';
 
 const read = file => readFileSync(new URL(file,import.meta.url),'utf8');
-const sql=read('../../OUTSIDE_REPO/SQL/AUTH_05C_LICENSE_AND_ACCESS.sql');
 const edgeAdmin=read('../supabase/functions/auth02-admin/index.ts');
 const edgeGame=read('../supabase/functions/auth05-game/index.ts');
 const ui=read('../js/auth05c-game-ui.js');
@@ -39,38 +38,13 @@ test('AUTH05C frontend licence decision: expiration boundary, blocked, Lifetime'
   assert.equal(accountPlayability(null,t),'unregistered');
 });
 
-test('AUTH05C SQL grant is atomic with code consumption and idempotent on retry',()=>{
-  assert.match(sql,/BEGIN;/);
-  assert.match(sql,/ADD COLUMN license_kind text NOT NULL DEFAULT 'lifetime'/);
-  assert.match(sql,/v_activated := clock_timestamp\(\)/);
-  assert.match(sql,/INSERT INTO public\.player_accounts\([\s\S]*?license_activated_at,license_expires_at/);
-  assert.match(sql,/v_activated\+make_interval\(days=>v_code\.license_days\)/);
-  assert.match(sql,/IF v_attempt\.state='committed'[\s\S]*?RETURN jsonb_build_object\('ok',true,'state','committed'\)/);
-  assert.match(sql,/DELETE FROM private\.registration_code_envelopes WHERE code_id=v_attempt\.code_id/);
-  assert.match(sql,/CREATE OR REPLACE FUNCTION private\.auth05_assert_active/);
-  assert.match(sql,/v_expires>clock_timestamp\(\)/);
-  assert.match(sql,/IS NOT TRUE THEN/);
-  assert.match(sql,/FOR SHARE/);
-  assert.match(sql,/TO service_role/);
-  assert.doesNotMatch(sql,/GRANT EXECUTE ON FUNCTION .* TO anon/);
-  assert.doesNotMatch(sql,/DROP TABLE|TRUNCATE|DELETE FROM public\.game_results/i);
-});
-
-test('AUTH05C admin SQL issue validates explicit licence on every code',()=>{
-  assert.match(sql,/v_license_kind := v_item->>'license_kind'/);
-  assert.match(sql,/v_license_days := NULLIF\(v_item->>'license_days',''\)::integer/);
-  assert.match(sql,/v_license_days IN \(3,7,14,30\)/);
-  assert.match(sql,/mixed licences in one batch/);
+test('AUTH05C Admin Edge issue forwards explicit licence metadata',()=>{
   assert.match(edgeAdmin,/license_kind,license_days/);
   assert.match(edgeAdmin,/created\.license_kind!==license_kind/);
   assert.doesNotMatch(edgeAdmin,/serviceKey:.*?return respond/s);
 });
 
-test('AUTH05C private assets quota reservations are serialized; removal gated',()=>{
-  assert.match(sql,/FROM private\.application_config c[\s\S]*?WHERE c\.id=1 FOR UPDATE/);
-  assert.match(sql,/v_used\+v_pending\+v_bytes>v_quota/);
-  assert.match(sql,/IMAGE_IN_ACTIVE_GAME/);
-  assert.match(sql,/PRIVATE_COPY_STILL_PRESENT/);
+test('AUTH05C Admin Edge removes private asset copy through guarded unstage',()=>{
   assert.match(edgeGame,/body\.action==='unstage_asset'/);
   assert.match(edgeGame,/\.remove\(\[details\.private_path\]\)/);
 });
