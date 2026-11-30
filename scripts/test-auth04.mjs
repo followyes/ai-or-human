@@ -7,7 +7,7 @@ import {
   PlayerAuthService, PlayerAuthError, normalizeActivationCode,
   validatePlayerName, validatePlayerPassword, parsePlayerAuthHash,
   PLAYER_AUTH_STORAGE_KEY, REGISTRATION_RETRY_STORAGE_KEY
-} from '../js/player-auth.js?v=auth05c5';
+} from '../js/player-auth.js?v=auth05final1';
 import {PlayerAuthUI} from '../js/player-auth-ui.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)),'..');
@@ -183,13 +183,14 @@ test('AUTH05C.2 public code-registration endpoint requires JWT verification OFF 
   assert.match(http,/if \(req\.method==='OPTIONS'\) return new Response\(null,\{status:204,headers:corsHeaders\(origin\)\}\)/);
 });
 
-test('AUTH04 legacy UI stays isolated from AUTH05C preview; Admin codes reveal on demand',()=>{
+test('AUTH05C-FINAL root shows only account UI; Admin codes reveal on demand',()=>{
   const html=readFileSync(join(root,'index.html'),'utf8');
   const css=readFileSync(join(root,'css/style.css'),'utf8');
   const admin=readFileSync(join(root,'js/admin-users-ui.js'),'utf8');
   const adminHtml=readFileSync(join(root,'admin/index.html'),'utf8');
   assert.match(html,/id="account-dialog"[^>]+role="dialog"[^>]+aria-modal="true"/);
-  assert.match(html,/player-auth-ui\.js\?v=auth05c5/);
+  assert.match(html,/auth05c-game-ui\.js\?v=auth05final1/);
+  assert.doesNotMatch(html,/src="\.\/js\/game\.js/);
   assert.match(html,/data-account-panel="register"/);
   assert.doesNotMatch(html,/data-account-panel="(update|forgot|resend|confirm)"/);
   assert.match(html,/Na razie nie ma odzyskiwania hasła/);
@@ -203,13 +204,13 @@ test('AUTH04 legacy UI stays isolated from AUTH05C preview; Admin codes reveal o
   assert.equal((adminHtml.match(/data-users-choice/g) || []).length,5);
 });
 
-test('AUTH05C.2 password eyes are present in login and both registration fields on root and preview',()=>{
+test('AUTH05C.2 password eyes are present in login and registration fields on canonical root',()=>{
   const fields=[
     ['account-login-password','password','current-password'],
     ['account-register-password','password','new-password'],
     ['account-register-confirm-password','confirmPassword','new-password']
   ];
-  for(const page of ['index.html','preview/index.html']) {
+  for(const page of ['index.html']) {
     const html=readFileSync(join(root,page),'utf8');
     for(const [id,name,autocomplete] of fields) {
       assert.match(html,new RegExp(`<input id="${id}" name="${name}" type="password" autocomplete="${autocomplete}"`));
@@ -405,17 +406,17 @@ test('AUTH05C.4 on-demand diagnostic works before code submission and clears on 
   assert.equal(ui.connectivityResult.hidden,true);
 });
 
-test('AUTH05C.4 connectivity test is available before registering, only inside the registration panel',()=>{
-  for(const page of ['index.html','preview/index.html']){
+test('AUTH05C.4 connectivity test is available on canonical root, only inside the registration panel',()=>{
+  for(const page of ['index.html']){
     const html=readFileSync(join(root,page),'utf8');
     assert.match(html,/id="account-connectivity" class="account-connectivity">/);
     assert.match(html,/id="account-connectivity-check" type="button">Sprawdź połączenie/);
     assert.match(html,/id="account-connectivity-result"[^>]+aria-live="polite" hidden/);
-    assert.match(html,/style\.css\?v=auth05c5/);
+    assert.match(html,/style\.css\?v=auth05final1/);
     assert.ok(html.indexOf('id="account-connectivity"')>html.indexOf('id="account-register-form"'));
     assert.ok(html.indexOf('id="account-connectivity"')<html.indexOf('data-account-panel="account"'));
   }
-  assert.match(readFileSync(join(root,'js/auth05c-game-ui.js'),'utf8'),/player-auth-ui\.js\?v=auth05c5/);
-  assert.match(readFileSync(join(root,'js/player-auth-ui.js'),'utf8'),/from '\.\/player-auth\.js\?v=auth05c5'/);
-  assert.match(readFileSync(join(root,'js/auth05c-game-ui.js'),'utf8'),/from '\.\/player-auth\.js\?v=auth05c5'/);
+  assert.match(readFileSync(join(root,'js/auth05c-game-ui.js'),'utf8'),/player-auth-ui\.js\?v=auth05final1/);
+  assert.match(readFileSync(join(root,'js/player-auth-ui.js'),'utf8'),/from '\.\/player-auth\.js\?v=auth05final1'/);
+  assert.match(readFileSync(join(root,'js/auth05c-game-ui.js'),'utf8'),/from '\.\/player-auth\.js\?v=auth05final1'/);
 });

@@ -10,7 +10,7 @@ const read = file => readFileSync(new URL(file,import.meta.url),'utf8');
 const edgeAdmin=read('../supabase/functions/auth02-admin/index.ts');
 const edgeGame=read('../supabase/functions/auth05-game/index.ts');
 const ui=read('../js/auth05c-game-ui.js');
-const html=read('../preview/index.html');
+const html=read('../index.html');
 const adminHtml=read('../admin/index.html');
 const config={projectUrl:'https://test.supabase.co',publishableKey:'sb_publishable_test'};
 
@@ -44,15 +44,16 @@ test('AUTH05C Admin Edge issue forwards explicit licence metadata',()=>{
   assert.doesNotMatch(edgeAdmin,/serviceKey:.*?return respond/s);
 });
 
-test('AUTH05C Admin Edge removes private asset copy through guarded unstage',()=>{
-  assert.match(edgeGame,/body\.action==='unstage_asset'/);
-  assert.match(edgeGame,/\.remove\(\[details\.private_path\]\)/);
+test('AUTH05C-FINAL Admin Edge guards physical canonical image deletion',()=>{
+  assert.match(edgeGame,/body\.action==='guard_delete'/);
+  assert.match(edgeGame,/auth05_asset_removal_details/);
+  assert.doesNotMatch(edgeGame,/\.remove\(\[details\.private_path\]\)/);
 });
 
-test('AUTH05C preview starts only private runtime; legacy root is isolated',()=>{
-  assert.match(html,/src="\.\/js\/auth05c-game-ui\.js\?v=auth05c5"/);
+test('AUTH05C-FINAL canonical root starts only authenticated runtime; preview redirects',()=>{
+  assert.match(html,/src="\.\/js\/auth05c-game-ui\.js\?v=auth05final1"/);
   assert.doesNotMatch(html,/src="\.\/js\/game\.js\?/);
-  assert.match(read('../index.html'),/src="\.\/js\/game\.js\?v=/);
+  assert.match(read('../preview/index.html'),/location\.replace\(/);
   assert.match(ui,/auth\.game\('start'/);
   assert.match(ui,/auth\.game\('card'/);
   assert.match(ui,/auth\.game\('reveal'/);
@@ -80,8 +81,8 @@ test('AUTH05C refuses game API without a JWT, then sends only the Auth bearer',a
   assert.match(requests[0].url,/\/functions\/v1\/auth05-game$/);
 });
 
-test('AUTH05C stage/removal API refuses invalid actions and unauthenticated calls',async()=>{
+test('AUTH05C guarded delete API refuses invalid actions and unauthenticated calls',async()=>{
   await assert.rejects(privateAssetAction('delete','invalid',{access_token:'token'}));
   await assert.rejects(privateAssetAction('stage_asset','invalid',{access_token:'token'}));
-  await assert.rejects(privateAssetAction('stage_asset','12345678-1234-4234-8234-123456789012',null));
+  await assert.rejects(privateAssetAction('guard_delete','12345678-1234-4234-8234-123456789012',null));
 });

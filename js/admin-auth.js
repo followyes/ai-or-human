@@ -1,4 +1,4 @@
-import { resolveSupabasePublicConfig } from "./content-source.js";
+import { resolveSupabasePublicConfig } from "./supabase-public-config.js";
 import { SUPABASE_PUBLIC_CONFIG } from "./supabase-config.js";
 
 export const ADMIN_SESSION_STORAGE_KEY = "ai-or-human:admin-session:v1";

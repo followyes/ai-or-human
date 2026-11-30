@@ -4,7 +4,7 @@
  * an account is created exclusively by the existing AUTH-02 code-redemption Edge Function.
  */
 import { SUPABASE_PUBLIC_CONFIG } from './supabase-config.js';
-import { resolveSupabasePublicConfig } from './content-source.js';
+import { resolveSupabasePublicConfig } from './supabase-public-config.js';
 
 export const PLAYER_AUTH_STORAGE_KEY = 'ai-or-human:player-auth:v1';
 export const REGISTRATION_RETRY_STORAGE_KEY = 'ai-or-human:registration-attempt:v1';

@@ -16,7 +16,7 @@ const key=randomBytes(32).toString('hex');
 const hmac='separate-hmac-secret-more-than-thirty-two-characters';
 const config={projectUrl:'https://test-project.supabase.co',publishableKey:'sb_publishable_ABCDEFGHIJKLMNOP'};
 const session={access_token:'fake-user-jwt'};
-const link=`https://followyes.github.io/ai-or-human/preview/#register=${encodeURIComponent(code)}`;
+const link=`https://followyes.github.io/ai-or-human/#register=${encodeURIComponent(code)}`;
 const meta={id,code_hint:code.slice(-4),status:'available',expires_at:'2027-01-01T00:00:00Z',can_reveal:true,can_delete:true};
 const result=(response,status=200)=>({ok:status>=200 && status<300,status,json:async()=>response});
 const opts=(response,status=200)=>({session,config,fetchImpl:async()=>result(response,status)});

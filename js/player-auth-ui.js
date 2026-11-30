@@ -2,7 +2,7 @@
  * AUTH-04 — account UI only. Until AUTH-05 this does not gate public gameplay,
  * change browser-local profiles, migrate historical results or alter Storage.
  */
-import { PlayerAuthService, PlayerAuthError, parsePlayerAuthHash, accountPlayability } from './player-auth.js?v=auth05c5';
+import { PlayerAuthService, PlayerAuthError, parsePlayerAuthHash, accountPlayability } from './player-auth.js?v=auth05final1';
 
 const TITLES = Object.freeze({
   login: 'Logowanie', register: 'Rejestracja', account: 'Twoje konto'

@@ -1,5 +1,5 @@
 /** R2 results explorer: server-side search / filters / pagination; admin JWT only. */
-import { resolveSupabasePublicConfig } from "./content-source.js";
+import { resolveSupabasePublicConfig } from "./supabase-public-config.js";
 import { SUPABASE_PUBLIC_CONFIG } from "./supabase-config.js";
 
 export const RESULTS_PAGE_SIZE = 25;

@@ -1,6 +1,6 @@
 /** AUTH05C: sole browser game runtime. No public catalog, local Player ID or anonymous results. */
-import {playerAuthUI} from './player-auth-ui.js?v=auth05c5';
-import {accountPlayability,PlayerAuthError} from './player-auth.js?v=auth05c5';
+import {playerAuthUI} from './player-auth-ui.js?v=auth05final1';
+import {accountPlayability,PlayerAuthError} from './player-auth.js?v=auth05final1';
 import {initializeThemeController} from './theme-controller.js';
 import {AnswerFeedbackController} from './answer-feedback.js';
 import {SwipeController} from './swipe-controller.js';
@@ -119,6 +119,7 @@ function showError(error,retry=null) {
   el('error-message').textContent=error instanceof PlayerAuthError
     ? ({LOGIN_REQUIRED:'Zaloguj się, aby kontynuować.',ACCOUNT_NOT_ACTIVE:'Konto jest zablokowane lub licencja wygasła.',
         GAME_STATE_CONFLICT:'Nie udało się kontynuować rundy.',PRIVATE_ASSET_UNAVAILABLE:'Obraz jest chwilowo niedostępny.',
+        NOT_ENOUGH_IMAGES:'Biblioteka gry ma za mało aktywnych obrazów dla tego trybu.',
         NOT_ENOUGH_PRIVATE_IMAGES:'Biblioteka gry nie jest jeszcze gotowa.'}[error.code] || error.message)
     : 'Nie udało się połączyć z grą. Spróbuj ponownie.';
   activateScreen(el('error-screen'),'error');stage='error';

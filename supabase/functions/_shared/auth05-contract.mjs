@@ -1,9 +1,10 @@
 import { DomainError, validateUuid } from './auth02-core.mjs';
 
-// This module is shared by Edge and Node regression tests. Never return image
-// classification, source bucket/path or the private Storage path to a player.
-export const PRIVATE_BUCKET = 'game-images-private';
-export const SIGNED_URL_TTL_SECONDS = 120;
+// Only one physical, private Storage bucket. Never return the old class-bearing
+// path to a player: AUTH05C-FINAL serves the AVIF bytes within the authorised
+// game response, without exposing ai/ or human/ in a signed URL.
+export const PRIVATE_BUCKET = 'game-images';
+export const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
 
 export function uuid(value) {
   try { return validateUuid(value); }
@@ -43,17 +44,16 @@ export function pageRequest(body) {
   return { limit, offset };
 }
 
-export function publicCard(payload, signedUrl) {
+export function publicCard(payload, imageDataUrl) {
   if (!payload || typeof payload !== 'object' || !uuid(payload.card_id) ||
       !Number.isSafeInteger(payload.ordinal) || payload.ordinal < 1 ||
-      typeof signedUrl !== 'string' || !/^https:\/\//.test(signedUrl))
+      typeof imageDataUrl !== 'string' || !/^data:image\/avif;base64,[A-Za-z0-9+/]+={0,2}$/.test(imageDataUrl))
     throw new DomainError('CARD_INTEGRITY_FAILED', 503);
   // Explicit allowlist: do NOT spread payload or send private_path/image_id.
   return Object.freeze({
     card_id: payload.card_id,
     ordinal: payload.ordinal,
-    image_url: signedUrl,
-    url_expires_in_seconds: SIGNED_URL_TTL_SECONDS
+    image_url: imageDataUrl
   });
 }
 
@@ -61,6 +61,8 @@ export function cleanError(error) {
   // Real Postgres errors must not be sent as raw messages or SQL details.
   if (error?.code === 'P0001' && error?.message === 'IMAGE_IN_ACTIVE_GAME')
     return new DomainError('IMAGE_IN_ACTIVE_GAME',409);
+  if (error?.code === 'P0001' && error?.message === 'NOT_ENOUGH_PRIVATE_IMAGES')
+    return new DomainError('NOT_ENOUGH_IMAGES',409);
   if (error?.code === '42501') return new DomainError('ACCOUNT_NOT_ACTIVE', 403);
   if (error?.code === 'P0002') return new DomainError('GAME_NOT_FOUND', 404);
   if (error?.code === '23505') return new DomainError('CONFLICT_RETRY', 409);

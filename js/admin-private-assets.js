@@ -1,16 +1,13 @@
-/** AUTH05C: privileged, sequential private-asset staging and safe unstage. */
+/** AUTH05C-FINAL: server-side active-game guard before deleting the canonical image. */
 import {SUPABASE_PUBLIC_CONFIG} from './supabase-config.js';
-import {resolveSupabasePublicConfig} from './content-source.js';
+import {resolveSupabasePublicConfig} from './supabase-public-config.js';
 
 const ERRORS = {
-  PRIVATE_ASSET_CAPACITY_EXCEEDED:'Brak miejsca na prywatną kopię. Zweryfikuj limit Storage.',
-  IMAGE_IN_ACTIVE_GAME:'Obraz jest używany w rozpoczętej grze. Spróbuj później.',
-  PRIVATE_ASSET_COPY_FAILED:'Nie udało się skopiować obrazu do gry.',
-  PRIVATE_ASSET_REMOVE_FAILED:'Nie udało się usunąć prywatnej kopii obrazu.'
+  IMAGE_IN_ACTIVE_GAME:'Obraz jest używany w rozpoczętej grze. Spróbuj później.'
 };
 
 export async function privateAssetAction(action,imageId,session,{fetchImpl=globalThis.fetch}={}) {
-  if(!['stage_asset','unstage_asset'].includes(action)) throw new Error('Nieprawidłowa operacja.');
+  if(action!=='guard_delete') throw new Error('Nieprawidłowa operacja.');
   if(!/^[0-9a-f-]{36}$/i.test(imageId)) throw new Error('Nieprawidłowy obraz.');
   if(!session?.access_token) throw new Error('Zaloguj się ponownie.');
   const config=resolveSupabasePublicConfig(SUPABASE_PUBLIC_CONFIG);
@@ -28,7 +25,7 @@ export async function privateAssetAction(action,imageId,session,{fetchImpl=globa
     throw new Error('Brak połączenia z serwerem. Odśwież i ponów operację.');
   } finally {clearTimeout(timeout);}
   const data=await response.json().catch(()=>null);
-  if(!response.ok || !data) throw new Error(ERRORS[data?.error]||'Nie udało się zmienić obrazu.');
-  if(!['ready','removed','absent'].includes(data.status)) throw new Error('Serwer nie potwierdził operacji.');
+  if(!response.ok || !data) throw new Error(ERRORS[data?.error]||'Nie udało się sprawdzić obrazu.');
+  if(data.status!=='allowed') throw new Error('Serwer nie potwierdził sprawdzenia obrazu.');
   return data.status;
 }

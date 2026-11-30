@@ -55,7 +55,7 @@ test('Link uses same code in URL fragment, not query string',()=>{
   assert.equal(new URL(link).search,'');
   assert.equal(new URL(link).hash,`#register=${VALID_CODE}`);
   assert.equal(new URL(link).origin,'https://followyes.github.io');
-  assert.equal(new URL(link).pathname,'/ai-or-human/preview/');
+  assert.equal(new URL(link).pathname,'/ai-or-human/');
 });
 test('Validation rejects invalid, empty or replay-shaping inputs',()=>{
   assert.throws(()=>normalizeCode('AOH-TEST'),DomainError);

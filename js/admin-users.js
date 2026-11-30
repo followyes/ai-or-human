@@ -1,6 +1,6 @@
 /** AUTH-03: browser-only client for AUTH-02/03 Edge operations. Never holds service credentials. */
 import { SUPABASE_PUBLIC_CONFIG } from './supabase-config.js';
-import { resolveSupabasePublicConfig } from './content-source.js';
+import { resolveSupabasePublicConfig } from './supabase-public-config.js';
 
 export class AdminUsersError extends Error {
   constructor(code, message, status = null) {
@@ -96,7 +96,7 @@ export async function revealIssuedCode(id,options) {
   try { url=new URL(result.link); }
   catch {throw new AdminUsersError('RESPONSE','Serwer zwrócił nieprawidłowy link.');}
   if (url.origin!=='https://followyes.github.io' ||
-    url.pathname!=='/ai-or-human/preview/' ||
+    url.pathname!=='/ai-or-human/' ||
     url.search!=='' || url.hash!==`#register=${encodeURIComponent(result.code)}`) {
     throw new AdminUsersError('RESPONSE','Serwer zwrócił nieprawidłowy link.');
   }

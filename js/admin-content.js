@@ -1,10 +1,13 @@
-import { buildPublicStorageUrl, resolveSupabasePublicConfig } from "./content-source.js";
+import { resolveSupabasePublicConfig } from "./supabase-public-config.js";
 import { SUPABASE_PUBLIC_CONFIG } from "./supabase-config.js";
 
 export const GAME_IMAGES_BUCKET = "game-images";
 export const CONTENT_REQUEST_TIMEOUT_MS = 20000;
 export const INVENTORY_PAGE_SIZE = 250;
 export const INVENTORY_MAX_PAGES = 1000;
+const ADMIN_PREVIEW_URL_TTL_SECONDS = 3600;
+const SIGNED_URL_BATCH_SIZE = 100;
+const MAX_PLAYABLE_AVIF_BYTES = 16 * 1024 * 1024;
 
 export class AdminContentError extends Error {
   constructor(code, message, { status = null, details = null, cause = null } = {}) {
@@ -209,7 +212,7 @@ function duplicateMessage(existing, requestedClass, kind) {
   return `Ten sam obraz jest już przypisany do ${existingClass}${filename}. Usuń go z ${existingClass}, jeśli chcesz dodać go jako ${requested}.`;
 }
 
-function normalizeInventoryRow(row, projectUrl) {
+function normalizeInventoryRow(row, signedUrls) {
   if (
     !row ||
     typeof row.id !== "string" ||
@@ -230,11 +233,60 @@ function normalizeInventoryRow(row, projectUrl) {
   return Object.freeze({
     ...row,
     thumbnail_path: thumbnailPath,
-    public_url: buildPublicStorageUrl(projectUrl, row.storage_bucket, row.storage_path),
-    thumbnail_public_url: thumbnailPath
-      ? buildPublicStorageUrl(projectUrl, row.storage_bucket, thumbnailPath)
+    signed_url: signedUrls.get(row.storage_path) || null,
+    thumbnail_signed_url: thumbnailPath
+      ? signedUrls.get(thumbnailPath) || null
       : null
   });
+}
+
+async function signAdminInventoryPaths(rows,{session,resolved,fetchImpl}) {
+  const requiredPaths=new Set(rows.map(row=>row.storage_path));
+  const paths=[...new Set(rows.flatMap(row=>[row.storage_path,row.thumbnail_path]
+    .filter(path=>typeof path==='string' && path.length>0)))];
+  const signedUrls=new Map();
+  for(let offset=0;offset<paths.length;offset+=SIGNED_URL_BATCH_SIZE) {
+    const batch=paths.slice(offset,offset+SIGNED_URL_BATCH_SIZE);
+    const url=new URL(`/storage/v1/object/sign/${GAME_IMAGES_BUCKET}`,`${resolved.projectUrl}/`);
+    const response=await request(url,{
+      fetchImpl,method:'POST',
+      headers:authHeaders(resolved.publishableKey,session.access_token,{'Content-Type':'application/json'}),
+      body:JSON.stringify({paths:batch,expiresIn:ADMIN_PREVIEW_URL_TTL_SECONDS})
+    });
+    if(!Array.isArray(response) || response.length!==batch.length) {
+      throw new AdminContentError('PRIVATE_URL_RESPONSE_INVALID',
+        'Nie udało się potwierdzić prywatnych miniatur biblioteki.');
+    }
+    for(let i=0;i<batch.length;i++) {
+      const item=response[i];
+      const path=typeof item?.path==='string'?item.path:batch[i];
+      const signed=typeof item?.signedURL==='string'?item.signedURL:item?.signedUrl;
+      if(!batch.includes(path)) {
+        throw new AdminContentError('PRIVATE_URL_MISSING',
+          'Supabase nie udostępnił prywatnej miniatury dla administratora.');
+      }
+      // The thumbnail is optional; a missing/old preview falls back to the
+      // original signed AVIF without hiding the whole Admin inventory.
+      if(typeof signed!=='string' || !signed) {
+        if(!requiredPaths.has(path)) continue;
+        throw new AdminContentError('PRIVATE_URL_MISSING',
+          'Supabase nie udostępnił oryginalnego obrazu administratorowi.');
+      }
+      const full=signed.startsWith('https://')?signed:
+        `/storage/v1${signed.startsWith('/storage/v1/')
+          ? signed.slice('/storage/v1'.length)
+          : signed.startsWith('/')?signed:`/${signed}`}`;
+      const target=new URL(full,`${resolved.projectUrl}/`);
+      if(target.origin!==new URL(resolved.projectUrl).origin ||
+         !target.pathname.startsWith(`/storage/v1/object/sign/${GAME_IMAGES_BUCKET}/`) ||
+         !target.searchParams.has('token')) {
+        throw new AdminContentError('PRIVATE_URL_INVALID',
+          'Supabase zwrócił nieprawidłowy prywatny adres obrazu.');
+      }
+      signedUrls.set(path,target.href);
+    }
+  }
+  return signedUrls;
 }
 
 export function createStoragePath(contentClass, {
@@ -393,7 +445,8 @@ export async function listGameImages({
     }
 
     if (!batch.length) {
-      return Object.freeze(rows.map((row) => normalizeInventoryRow(row, resolved.projectUrl)));
+      const signedUrls=await signAdminInventoryPaths(rows,{session,resolved,fetchImpl});
+      return Object.freeze(rows.map((row) => normalizeInventoryRow(row,signedUrls)));
     }
 
     rows.push(...batch);
@@ -807,6 +860,11 @@ export async function registerPreparedImage({
       "PREPARED_IMAGE_INVALID",
       "Brak kompletnego wyniku konwersji AVIF."
     );
+  }
+
+  if(prepared.output.blob.size>MAX_PLAYABLE_AVIF_BYTES) {
+    throw new AdminContentError('AVIF_TOO_LARGE_FOR_GAME',
+      'Obraz AVIF jest za duży do bezpiecznego wyświetlenia w grze (maks. 16 MiB).');
   }
 
   if (!(inventoryPreview?.blob instanceof Blob) || inventoryPreview.blob.type !== "image/avif" || inventoryPreview.blob.size <= 0) {

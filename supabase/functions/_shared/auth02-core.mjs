@@ -3,7 +3,7 @@ export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const CODE_PREFIX = 'AOH';
 export const MAX_CODES_PER_BATCH = 25;
 export const MAX_EXPIRATION_DAYS = 90;
-export const REGISTRATION_LINK_BASE = 'https://followyes.github.io/ai-or-human/preview/';
+export const REGISTRATION_LINK_BASE = 'https://followyes.github.io/ai-or-human/';
 
 export class DomainError extends Error {
   constructor(code, status = 400) { super(code); this.name = 'DomainError'; this.code = code; this.status = status; }
