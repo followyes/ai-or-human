@@ -40,14 +40,20 @@ jobs:
         run: |
           test -f dist/index.html
           test -f dist/admin/index.html
-          test -f dist/js/content-source.js
+          test -f dist/js/auth05c-game-ui.js
+          test -f dist/js/supabase-public-config.js
+          test -f dist/preview/index.html
+          test ! -e dist/js/game.js
+          test ! -e dist/js/content-source.js
+          test ! -e dist/js/player-profiles.js
+          test ! -e dist/js/game-results.js
           test ! -e dist/data/images.json
           test ! -d dist/images
-          if grep -R "./data/images.json" dist/js dist/admin 2>/dev/null; then
-            echo "Repository image fallback leaked into production artifact."
+          if grep -R -E "storage/v1/object/public/game-images|data/images.json" dist/js dist/admin 2>/dev/null; then
+            echo "Legacy public image access leaked into Auth-only Pages artifact."
             exit 1
           fi
-          echo "Supabase-only Pages artifact verified."
+          echo "AUTH05C-FINAL Auth-only Pages artifact verified."
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v6
