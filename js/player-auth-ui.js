@@ -16,6 +16,9 @@ export class PlayerAuthUI {
     this.dialog = doc.getElementById('account-dialog');
     this.heading = doc.getElementById('account-title');
     this.message = doc.getElementById('account-message');
+    this.connectivity = doc.getElementById('account-connectivity');
+    this.connectivityButton = doc.getElementById('account-connectivity-check');
+    this.connectivityResult = doc.getElementById('account-connectivity-result');
     this.closeButton = doc.getElementById('account-close');
     this.panels = [...this.dialog.querySelectorAll('[data-account-panel]')];
     this.view = 'login'; this.opened = false; this.busy = false; this.previousFocus = null;
@@ -25,6 +28,7 @@ export class PlayerAuthUI {
   bind() {
     this.entry.addEventListener('click', () => void this.open(this.service.session ? 'account' : 'login'));
     this.closeButton.addEventListener('click', () => this.close());
+    this.connectivityButton?.addEventListener('click', () => void this.diagnoseRegistrationConnection());
     this.backdrop.addEventListener('click', event => {
       if (event.target === this.backdrop) this.close();
     });
@@ -124,6 +128,51 @@ export class PlayerAuthUI {
     this.message.textContent = message;
     this.message.hidden = !message;
     this.message.dataset.tone = tone;
+    this.resetConnectivityResult();
+  }
+
+  resetConnectivityResult() {
+    if (this.connectivityResult) {
+      this.connectivityResult.textContent = '';
+      this.connectivityResult.hidden = true;
+      delete this.connectivityResult.dataset.verdict;
+    }
+  }
+
+  connectionDiagnosticMessage(result) {
+    const describe = probe => probe.kind === 'OK' ? '405 OK'
+      : probe.kind === 'TIMEOUT' ? 'timeout'
+      : probe.kind === 'FETCH_FAILED' ? 'brak odpowiedzi'
+      : `HTTP ${Number(probe.status) || 0}`;
+    if (result.verdict === 'SIMPLE_FAILED') {
+      return `Test podstawowy: ${describe(result.simple)}. Możliwa blokada sieci, VPN lub CORS przeglądarki.`;
+    }
+    if (result.verdict === 'PREFLIGHT_FAILED') {
+      return `Test podstawowy: 405 OK. Test nagłówków: ${describe(result.preflight)}. Możliwa blokada preflight/CORS.`;
+    }
+    return 'Test podstawowy: 405 OK. Test nagłówków: 405 OK. Nie sprawdzano wysyłki rejestracji (POST).';
+  }
+
+  async diagnoseRegistrationConnection() {
+    if (this.busy || this.view !== 'register' || !this.connectivity) return;
+    this.busy = true;
+    this.connectivityButton.disabled = true;
+    this.connectivityButton.textContent = 'Sprawdzanie…';
+    this.connectivityResult.hidden = false;
+    this.connectivityResult.textContent = 'Sprawdzanie bez wysyłania danych formularza…';
+    try {
+      const result = await this.service.diagnoseRegistrationTransport();
+      this.connectivityResult.textContent = this.connectionDiagnosticMessage(result);
+      this.connectivityResult.dataset.verdict = result.verdict;
+    } catch {
+      // Never print raw fetch exceptions or request details in the public UI.
+      this.connectivityResult.textContent = 'Nie udało się przeprowadzić testu połączenia.';
+      this.connectivityResult.dataset.verdict = 'DIAGNOSTIC_ERROR';
+    } finally {
+      this.busy = false;
+      this.connectivityButton.disabled = false;
+      this.connectivityButton.textContent = 'Sprawdź połączenie';
+    }
   }
 
   invalidFieldMessage(input) {

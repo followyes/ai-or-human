@@ -163,7 +163,7 @@ test('AUTH04 legacy UI stays isolated from AUTH05C preview; Admin codes reveal o
   const admin=readFileSync(join(root,'js/admin-users-ui.js'),'utf8');
   const adminHtml=readFileSync(join(root,'admin/index.html'),'utf8');
   assert.match(html,/id="account-dialog"[^>]+role="dialog"[^>]+aria-modal="true"/);
-  assert.match(html,/player-auth-ui\.js\?v=auth05c3/);
+  assert.match(html,/player-auth-ui\.js\?v=auth05c4/);
   assert.match(html,/data-account-panel="register"/);
   assert.doesNotMatch(html,/data-account-panel="(update|forgot|resend|confirm)"/);
   assert.match(html,/Na razie nie ma odzyskiwania hasła/);
@@ -281,4 +281,113 @@ test('AUTH05C.3 registration visibly enters busy state and recovers on failed tr
   assert.equal(ui.message.dataset.tone,'error');
   const css=readFileSync(join(root,'css/style.css'),'utf8');
   assert.match(css,/\.account-primary:hover:not\(:disabled\)/);
+});
+
+test('AUTH05C.4 in-browser probe sends GET only, first simple then JSON-header preflight, with no registration data',async()=>{
+  const calls=[];
+  const api=service(async(url,init)=>{
+    calls.push({url,init});
+    return json({error:'METHOD_NOT_ALLOWED'},405);
+  });
+  const result=await api.diagnoseRegistrationTransport();
+  assert.equal(result.verdict,'GET_AND_PREFLIGHT_OK');
+  assert.deepEqual([result.simple.status,result.preflight.status],[405,405]);
+  assert.equal(calls.length,2);
+  for(const {url,init} of calls){
+    assert.equal(new URL(url).pathname,'/functions/v1/auth02-register');
+    assert.equal(init.method,'GET');
+    assert.equal(init.mode,'cors');
+    assert.equal(init.credentials,'omit');
+    assert.equal(init.body,undefined);
+    assert.equal(init.headers.Authorization,undefined);
+    assert.equal(new URL(url).search,'');
+    assert.equal(new URL(url).hash,'');
+  }
+  assert.deepEqual(Object.keys(calls[0].init.headers),['Accept']);
+  assert.equal(calls[0].init.headers.apikey,undefined);
+  assert.equal(calls[1].init.headers.apikey,config.publishableKey);
+  assert.equal(calls[1].init.headers['Content-Type'],'application/json');
+  assert.equal(calls[1].init.headers.Accept,'application/json');
+  assert.equal(api.retryStorage.entries().length,0);
+  assert.equal(api.storage.entries().length,0);
+});
+
+test('AUTH05C.4 basic fetch failure skips preflight and never claims CORS root cause',async()=>{
+  let attempts=0;
+  const api=service(async()=>{attempts++;throw new TypeError('secret-not-for-ui');});
+  const report=await api.diagnoseRegistrationTransport();
+  assert.equal(attempts,1);
+  assert.deepEqual([report.simple.kind,report.preflight,report.verdict],['FETCH_FAILED',null,'SIMPLE_FAILED']);
+  const ui=Object.create(PlayerAuthUI.prototype);
+  const message=ui.connectionDiagnosticMessage(report);
+  assert.match(message,/Możliwa blokada/);
+  assert.doesNotMatch(message,/secret-not-for-ui/);
+});
+
+test('AUTH05C.4 preflight failure and unexpected gateway status are distinct from success',async()=>{
+  let attempts=0;
+  const api=service(async()=>{
+    if(++attempts===1) return json({error:'METHOD_NOT_ALLOWED'},405);
+    throw Object.assign(new Error('blocked'),{name:'AbortError'});
+  });
+  const report=await api.diagnoseRegistrationTransport();
+  assert.equal(report.verdict,'PREFLIGHT_FAILED');
+  assert.equal(report.preflight.kind,'TIMEOUT');
+  const ui=Object.create(PlayerAuthUI.prototype);
+  assert.match(ui.connectionDiagnosticMessage(report),/Test nagłówków: timeout/);
+  const gateway=service(async()=>json({error:'Unauthorized'},401));
+  const failure=await gateway.diagnoseRegistrationTransport();
+  assert.equal(failure.verdict,'SIMPLE_FAILED');
+  assert.equal(failure.simple.status,401);
+  assert.match(ui.connectionDiagnosticMessage(failure),/HTTP 401/);
+});
+
+test('AUTH05C.4 on-demand diagnostic works before code submission and clears on any form action',async()=>{
+  const attrs=new Map();
+  const submit={textContent:'Utwórz konto',disabled:false,
+    setAttribute:(key,value)=>attrs.set(key,value),removeAttribute:key=>attrs.delete(key)};
+  const controls=[submit,{disabled:false}];
+  const ui=Object.create(PlayerAuthUI.prototype);
+  ui.busy=false;ui.view='register';ui.closeButton={};
+  ui.panels=[{dataset:{accountPanel:'register'},querySelector:()=>submit}];
+  ui.dialog={querySelectorAll:()=>controls};
+  ui.message={textContent:'',hidden:true,dataset:{tone:'neutral'}};
+  ui.connectivity={hidden:false};
+  ui.connectivityButton={textContent:'Sprawdź połączenie',disabled:false};
+  ui.connectivityResult={textContent:'',hidden:true,dataset:{}};
+  ui.service={diagnoseRegistrationTransport:async()=>({
+    simple:{kind:'OK',status:405},preflight:{kind:'OK',status:405},verdict:'GET_AND_PREFLIGHT_OK'
+  })};
+  // User can inspect transport before any registration attempt or code entry.
+  await ui.diagnoseRegistrationConnection();
+  assert.match(ui.connectivityResult.textContent,/Nie sprawdzano wysyłki rejestracji \(POST\)/);
+  assert.equal(ui.connectivityResult.dataset.verdict,'GET_AND_PREFLIGHT_OK');
+  await ui.act(async()=>{throw new PlayerAuthError('NETWORK','Nie udało się połączyć z rejestracją.');},
+    {pendingText:'Tworzenie konta…'});
+  assert.equal(ui.connectivityResult.hidden,true);
+  await ui.diagnoseRegistrationConnection();
+  assert.match(ui.connectivityResult.textContent,/Nie sprawdzano wysyłki rejestracji \(POST\)/);
+  assert.equal(ui.connectivityResult.dataset.verdict,'GET_AND_PREFLIGHT_OK');
+  assert.equal(ui.connectivityButton.disabled,false);
+  ui.notice('');
+  assert.equal(ui.connectivity.hidden,false);
+  assert.equal(ui.connectivityResult.hidden,true);
+  await ui.act(async()=>{throw new PlayerAuthError('INVALID_CODE');},{pendingText:'Tworzenie konta…'});
+  assert.equal(ui.connectivityResult.hidden,true);
+  ui.view='login';
+  await ui.diagnoseRegistrationConnection();
+  assert.equal(ui.connectivityResult.hidden,true);
+});
+
+test('AUTH05C.4 connectivity test is available before registering, only inside the registration panel',()=>{
+  for(const page of ['index.html','preview/index.html']){
+    const html=readFileSync(join(root,page),'utf8');
+    assert.match(html,/id="account-connectivity" class="account-connectivity">/);
+    assert.match(html,/id="account-connectivity-check" type="button">Sprawdź połączenie/);
+    assert.match(html,/id="account-connectivity-result"[^>]+aria-live="polite" hidden/);
+    assert.match(html,/style\.css\?v=auth05c4/);
+    assert.ok(html.indexOf('id="account-connectivity"')>html.indexOf('id="account-register-form"'));
+    assert.ok(html.indexOf('id="account-connectivity"')<html.indexOf('data-account-panel="account"'));
+  }
+  assert.match(readFileSync(join(root,'js/auth05c-game-ui.js'),'utf8'),/player-auth-ui\.js\?v=auth05c4/);
 });

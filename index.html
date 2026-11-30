@@ -22,7 +22,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%2320272d%27/%3E%3Ctext x=%2732%27 y=%2741%27 text-anchor=%27middle%27 font-family=%27Arial,sans-serif%27 font-size=%2730%27 font-weight=%27700%27 fill=%27white%27%3EAI%3C/text%3E%3C/svg%3E">
   <link rel="preload" as="image" type="image/webp" href="./assets/game/card-back-dark.webp">
   <link rel="preload" as="image" type="image/webp" href="./assets/game/card-back-light.webp">
-  <link rel="stylesheet" href="./css/style.css?v=auth05c3">
+  <link rel="stylesheet" href="./css/style.css?v=auth05c4">
 </head>
 <body data-public-view="mode-select">
   <div class="game-atmosphere" id="game-atmosphere" aria-hidden="true">
@@ -437,6 +437,10 @@
         </div>
         <p class="account-password-notice">Na razie nie ma odzyskiwania hasła. Zapisz je w menedżerze haseł.</p>
         <button class="account-primary" type="submit">Utwórz konto</button>
+        <div id="account-connectivity" class="account-connectivity">
+          <button id="account-connectivity-check" type="button">Sprawdź połączenie</button>
+          <p id="account-connectivity-result" role="status" aria-live="polite" hidden></p>
+        </div>
         <div class="account-links"><button type="button" data-account-view="login">Mam już konto</button></div>
       </form>
 
@@ -448,7 +452,7 @@
     </section>
   </div>
 
-  <script type="module" src="./js/player-auth-ui.js?v=auth05c3"></script>
-  <script type="module" src="./js/game.js?v=auth05c3"></script>
+  <script type="module" src="./js/player-auth-ui.js?v=auth05c4"></script>
+  <script type="module" src="./js/game.js?v=auth05c4"></script>
 </body>
 </html>

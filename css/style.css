@@ -2606,7 +2606,8 @@ body.is-account-dialog-open { overflow: hidden; }
   backdrop-filter: blur(11px);
   -webkit-backdrop-filter: blur(11px);
 }
-.account-dialog-backdrop[hidden], .account-form[hidden], .account-message[hidden] { display: none !important; }
+.account-dialog-backdrop[hidden], .account-form[hidden], .account-message[hidden],
+.account-connectivity p[hidden] { display: none !important; }
 .account-dialog {
   position: relative; width: min(100%, 430px); max-height: calc(100dvh - 32px);
   overflow: auto; display: grid; gap: 16px;
@@ -2639,6 +2640,19 @@ body.is-account-dialog-open { overflow: hidden; }
 }
 .account-message[data-tone="error"] { color: #9e3442; background: #fae9ea; }
 .account-message[data-tone="success"] { color: #176544; background: #e0f1e7; }
+.account-connectivity { display: grid; gap: 7px; justify-items: center; margin-top: -7px; }
+.account-connectivity button {
+  min-height: 44px; padding: 7px 13px;
+  border: 0; border-radius: 11px;
+  background: transparent; color: var(--muted);
+  font: 650 .77rem/1.4 "Segoe UI", sans-serif; cursor: pointer;
+}
+.account-connectivity button:hover:not(:disabled) { color: var(--landing-title); text-decoration: underline; }
+.account-connectivity button:disabled { opacity: .65; cursor: wait; }
+.account-connectivity p {
+  margin: 0; font: 550 .76rem/1.45 "Segoe UI", sans-serif;
+  color: var(--muted); overflow-wrap: anywhere; text-align: center;
+}
 .account-form { display: grid; gap: 13px; min-width: 0; }
 .account-form label, .account-form .account-field { display: grid; gap: 6px; font-size: .8rem; font-weight: 650; }
 .account-form input {

@@ -50,7 +50,7 @@ test('AUTH05C Admin Edge removes private asset copy through guarded unstage',()=
 });
 
 test('AUTH05C preview starts only private runtime; legacy root is isolated',()=>{
-  assert.match(html,/src="\.\/js\/auth05c-game-ui\.js\?v=auth05c3"/);
+  assert.match(html,/src="\.\/js\/auth05c-game-ui\.js\?v=auth05c4"/);
   assert.doesNotMatch(html,/src="\.\/js\/game\.js\?/);
   assert.match(read('../index.html'),/src="\.\/js\/game\.js\?v=/);
   assert.match(ui,/auth\.game\('start'/);

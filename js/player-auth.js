@@ -134,6 +134,46 @@ export class PlayerAuthService {
     };
   }
 
+  // Safe browser-side diagnostics for AUTH05C.4: GET is deliberately rejected
+  // by auth02-register before redemption. The first probe is a simple CORS
+  // request, the second sends registration's apikey + JSON Content-Type headers
+  // so the browser itself must perform the OPTIONS preflight. No POST, body,
+  // activation code, email, password, bearer or retry-key is ever involved.
+  async diagnoseRegistrationTransport() {
+    const endpoint = new URL('/functions/v1/auth02-register', this.url).toString();
+    const probe = async (headers) => {
+      const controller = new AbortController();
+      const started = this.now();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await this.fetchImpl(endpoint, {
+          method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'error',
+          headers, signal: controller.signal
+        });
+        return {
+          kind: response.status === 405 ? 'OK' : 'HTTP_STATUS',
+          status: response.status,
+          durationMs: Math.max(0, Math.round(this.now() - started))
+        };
+      } catch (error) {
+        return {
+          kind: error?.name === 'AbortError' ? 'TIMEOUT' : 'FETCH_FAILED',
+          status: null,
+          durationMs: Math.max(0, Math.round(this.now() - started))
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    const simple = await probe({Accept: 'application/json'});
+    if (simple.kind !== 'OK') return {simple, preflight: null, verdict: 'SIMPLE_FAILED'};
+    const preflight = await probe({...this.headers(), 'Content-Type': 'application/json'});
+    return {
+      simple, preflight,
+      verdict: preflight.kind === 'OK' ? 'GET_AND_PREFLIGHT_OK' : 'PREFLIGHT_FAILED'
+    };
+  }
+
   async request(path, {method = 'GET', body, accessToken, timeoutMs = 16000} = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
