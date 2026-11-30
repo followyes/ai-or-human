@@ -55,11 +55,23 @@ export class PlayerAuthUI {
       ['account-register-form', data => this.register(data)]
     ];
     for (const [id, run] of forms) {
-      this.doc.getElementById(id).addEventListener('submit', event => {
+      const form = this.doc.getElementById(id);
+      // Native constraint validation stops the submit event entirely. Without
+      // this handler an old transport error can appear to be a dead button.
+      form.addEventListener('invalid', event => {
+        if (this.busy || form.querySelector('input:invalid') !== event.target) return;
+        this.notice(this.invalidFieldMessage(event.target), 'error');
+      }, true);
+      form.addEventListener('input', () => {
+        if (!this.busy && this.message.dataset.tone === 'error') this.notice('');
+      });
+      form.addEventListener('submit', event => {
         event.preventDefault();
         if (this.busy) return;
         const payload = Object.fromEntries(new FormData(event.currentTarget).entries());
-        void this.act(() => run(payload));
+        void this.act(() => run(payload), {
+          pendingText: id === 'account-register-form' ? 'Tworzenie konta…' : 'Logowanie…'
+        });
       });
     }
     this.doc.getElementById('account-signout').addEventListener('click', () => {
@@ -114,6 +126,18 @@ export class PlayerAuthUI {
     this.message.dataset.tone = tone;
   }
 
+  invalidFieldMessage(input) {
+    const name = input?.name;
+    if (name === 'password' || name === 'confirmPassword') {
+      if (input.validity?.valueMissing) return name === 'confirmPassword' ? 'Powtórz hasło.' : 'Wpisz hasło.';
+      return 'Hasło musi mieć co najmniej 12 znaków.';
+    }
+    if (name === 'email') return 'Podaj prawidłowy adres e-mail.';
+    if (name === 'code') return 'Wpisz kod aktywacyjny.';
+    if (name === 'playerName') return 'Wpisz nazwę gracza.';
+    return 'Sprawdź zaznaczone pole.';
+  }
+
   async open(view = 'login') {
     if (!this.opened) {
       this.previousFocus = this.doc.activeElement;
@@ -139,10 +163,17 @@ export class PlayerAuthUI {
     this.previousFocus?.focus?.({preventScroll:true});
   }
 
-  async act(work) {
+  async act(work, {pendingText = null} = {}) {
     if (this.busy) return;
     this.busy = true;
     this.notice('');
+    const activeForm = this.panels.find(panel => panel.dataset.accountPanel === this.view);
+    const submit = pendingText ? activeForm?.querySelector('button[type="submit"]') : null;
+    const originalText = submit?.textContent;
+    if (submit) {
+      submit.textContent = pendingText;
+      submit.setAttribute('aria-busy', 'true');
+    }
     const controls = [...this.dialog.querySelectorAll('input, button')].filter(item => item !== this.closeButton);
     controls.forEach(control => { control.disabled = true; });
     try { await work(); }
@@ -151,6 +182,10 @@ export class PlayerAuthUI {
     } finally {
       this.busy = false;
       controls.forEach(control => { control.disabled = false; });
+      if (submit) {
+        submit.textContent = originalText;
+        submit.removeAttribute('aria-busy');
+      }
     }
   }
 

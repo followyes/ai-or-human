@@ -163,7 +163,7 @@ test('AUTH04 legacy UI stays isolated from AUTH05C preview; Admin codes reveal o
   const admin=readFileSync(join(root,'js/admin-users-ui.js'),'utf8');
   const adminHtml=readFileSync(join(root,'admin/index.html'),'utf8');
   assert.match(html,/id="account-dialog"[^>]+role="dialog"[^>]+aria-modal="true"/);
-  assert.match(html,/player-auth-ui\.js\?v=auth05c2/);
+  assert.match(html,/player-auth-ui\.js\?v=auth05c3/);
   assert.match(html,/data-account-panel="register"/);
   assert.doesNotMatch(html,/data-account-panel="(update|forgot|resend|confirm)"/);
   assert.match(html,/Na razie nie ma odzyskiwania hasła/);
@@ -225,4 +225,60 @@ test('AUTH05C.2 visibility toggle updates accessibility and closing always clear
   ]);
   assert.equal(codeInput.value,'');
   assert.ok(toggles.every(toggle=>toggle.attrs['aria-pressed']==='false'));
+});
+
+test('AUTH05C.3 native invalid fields replace stale transport errors even without a submit event',()=>{
+  const listener = () => ({callbacks:new Map(),addEventListener(kind,handler){
+    this.callbacks.set(kind,handler);
+  }});
+  const invalidInput={name:'password',validity:{tooShort:true,valueMissing:false}};
+  const loginForm={...listener(),querySelector:()=>null};
+  const registerForm={...listener(),querySelector:selector=>selector==='input:invalid'?invalidInput:null};
+  const elements={
+    'account-login-form':loginForm,'account-register-form':registerForm,
+    'account-signout':listener()
+  };
+  const ui=Object.create(PlayerAuthUI.prototype);
+  ui.entry=listener();ui.closeButton=listener();ui.backdrop=listener();ui.dialog=listener();
+  ui.doc={getElementById:id=>elements[id]};
+  ui.message={textContent:'Nie udało się połączyć z rejestracją.',hidden:false,dataset:{tone:'error'}};
+  ui.busy=false;
+  ui.bind();
+  registerForm.callbacks.get('invalid')({target:invalidInput});
+  assert.equal(ui.message.textContent,'Hasło musi mieć co najmniej 12 znaków.');
+  assert.equal(ui.message.dataset.tone,'error');
+  registerForm.callbacks.get('input')();
+  assert.equal(ui.message.hidden,true);
+  assert.equal(ui.message.textContent,'');
+  invalidInput.name='confirmPassword';invalidInput.validity={valueMissing:true};
+  assert.equal(ui.invalidFieldMessage(invalidInput),'Powtórz hasło.');
+  invalidInput.name='email';invalidInput.validity={typeMismatch:true};
+  assert.equal(ui.invalidFieldMessage(invalidInput),'Podaj prawidłowy adres e-mail.');
+});
+
+test('AUTH05C.3 registration visibly enters busy state and recovers on failed transport',async()=>{
+  const attrs=new Map();
+  const submit={textContent:'Utwórz konto',disabled:false,
+    setAttribute:(key,value)=>attrs.set(key,value),removeAttribute:key=>attrs.delete(key)};
+  const input={disabled:false};
+  const ui=Object.create(PlayerAuthUI.prototype);
+  ui.busy=false;ui.view='register';ui.closeButton={};
+  ui.panels=[{dataset:{accountPanel:'register'},querySelector:()=>submit}];
+  ui.dialog={querySelectorAll:()=>[input,submit]};
+  ui.message={textContent:'',hidden:true,dataset:{tone:'neutral'}};
+  await ui.act(async()=>{
+    assert.equal(ui.busy,true);
+    assert.equal(submit.textContent,'Tworzenie konta…');
+    assert.equal(attrs.get('aria-busy'),'true');
+    assert.equal(input.disabled,true);
+    throw new PlayerAuthError('NETWORK','Nie udało się połączyć z rejestracją.');
+  },{pendingText:'Tworzenie konta…'});
+  assert.equal(ui.busy,false);
+  assert.equal(input.disabled,false);
+  assert.equal(submit.textContent,'Utwórz konto');
+  assert.equal(attrs.has('aria-busy'),false);
+  assert.equal(ui.message.textContent,'Nie udało się połączyć z rejestracją.');
+  assert.equal(ui.message.dataset.tone,'error');
+  const css=readFileSync(join(root,'css/style.css'),'utf8');
+  assert.match(css,/\.account-primary:hover:not\(:disabled\)/);
 });

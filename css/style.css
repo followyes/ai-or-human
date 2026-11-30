@@ -2671,8 +2671,10 @@ body.is-account-dialog-open { overflow: hidden; }
   border: 1px solid var(--pregame-cta-border); border-radius: 13px;
   background: var(--pregame-cta-bg); color: var(--pregame-cta-text);
   font: 750 .92rem/1.2 "Segoe UI", sans-serif;
-  cursor: pointer;
+  cursor: pointer; transition: filter .16s ease, box-shadow .16s ease, transform .16s ease;
 }
+.account-primary:hover:not(:disabled) { filter: brightness(1.12); box-shadow: 0 6px 18px rgba(0,0,0,.17); transform: translateY(-1px); }
+.account-primary:active:not(:disabled) { transform: translateY(0); }
 .account-primary:disabled { opacity: .6; cursor: wait; }
 .account-links { display: flex; flex-wrap: wrap; gap: 6px 17px; align-items: center; justify-content: center; }
 .account-links button {
@@ -2698,6 +2700,7 @@ body.is-account-dialog-open { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   .account-dialog { animation: none; }
+  .account-primary { transition: none; }
 }
 /* R2.4B — result identity is the hero; the game's brand is already known.
    Avoid a framed nickname chip, technical captions and repeated labels. */
