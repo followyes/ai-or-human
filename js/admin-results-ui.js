@@ -1,11 +1,11 @@
-/** Admin-only DOM adapter for game_results. No private rows persisted on disk. */
-import { listAdminResults, deleteAdminResult, clearAdminResults, dateInputRange, RESULTS_PAGE_SIZE, AdminResultsError } from "./admin-results.js";
+/** AUTH05D Admin results UI: registered accounts only, no browser identity. */
+import { listAdminResults, deleteAdminResult, clearAdminResults, dateInputRange, AdminResultsError } from "./admin-results.js?v=auth05d1";
 
 const uiDate = (value) => {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat("pl-PL", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(date) : "—";
 };
-const labelMode = (row) => row.game_mode === "classic" ? "Klasyczny" : `Speed Run · ${({easy:"łatwy", medium:"średni", hard:"trudny"})[row.difficulty] || "—"}`;
+const labelMode = (row) => row.mode === "classic" ? "Klasyczny" : `Speed Run · ${{easy:"łatwy", medium:"średni", hard:"trudny"}[row.difficulty] || "—"}`;
 const shortId = (id) => typeof id === "string" ? `${id.slice(0, 8)}…` : "—";
 
 export class AdminResultsPanel {
@@ -75,7 +75,7 @@ export class AdminResultsPanel {
       if (!button || this.busy) return;
       const { resultAction: action, resultId: id } = button.dataset;
       if (action === "delete") void this.deleteRow(id);
-      if (action === "browser" || action === "player" || action === "game") {
+      if (action === "account") {
         this.get("search").value = id;
         this.page = 0;
         void this.load();
@@ -193,7 +193,7 @@ export class AdminResultsPanel {
       name.textContent = record.player_name || "—";
       const profile = document.createElement("span");
       profile.className = "results-small";
-      profile.textContent = `Profil: ${shortId(record.player_id)}`;
+      profile.textContent = record.email || `Konto: ${shortId(record.user_id)}`;
       player.append(name, profile);
       const score = document.createElement("div");
       score.className = "results-score";
@@ -206,11 +206,8 @@ export class AdminResultsPanel {
       const dates = document.createElement("div");
       dates.className = "results-row-dates";
       const done = document.createElement("span");
-      done.textContent = `Koniec: ${uiDate(record.finished_at_client)}`;
-      const saved = document.createElement("span");
-      saved.className = "results-small";
-      saved.textContent = `Zapis: ${uiDate(record.received_at)}`;
-      dates.append(done, saved);
+      done.textContent = uiDate(record.finished_at);
+      dates.append(done);
       const actions = document.createElement("div");
       actions.className = "results-row-actions";
       const action = (label, type, id, danger = false) => {
@@ -223,15 +220,10 @@ export class AdminResultsPanel {
         return button;
       };
       actions.append(
-        action("Profil", "player", record.player_id),
-        action("Przeglądarka", "browser", record.browser_id),
-        action("Kopiuj Game ID", "copy", record.client_session_id),
-        action("Usuń", "delete", record.id, true)
+        action("Wyniki konta", "account", record.user_id),
+        action("Kopiuj Game ID", "copy", record.game_id),
+        action("Usuń", "delete", record.game_id, true)
       );
-      const ids = document.createElement("div");
-      ids.className = "results-small results-id-line";
-      ids.textContent = `Browser: ${shortId(record.browser_id)} · Game: ${shortId(record.client_session_id)}`;
-      actions.append(ids);
       row.append(player, score, dates, actions);
       list.append(row);
     }
@@ -240,13 +232,13 @@ export class AdminResultsPanel {
 
   async deleteRow(id) {
     if (!this.active || this.busy || !window.confirm("Usunąć tę rozgrywkę? Tej operacji nie można cofnąć.")) return;
-    await this.mutate(() => deleteAdminResult(id, { session: this.getSessionValue, fetchImpl: this.fetchImpl }), "Usunięto wynik");
+    await this.mutate(session => deleteAdminResult(id, { session, fetchImpl: this.fetchImpl }), "Usunięto wynik");
   }
 
   async clearHistory() {
     if (!this.active || this.busy) return;
-    if (!window.confirm("Usunąć WSZYSTKIE zapisane wyniki graczy? To nieodwracalna operacja. Biblioteka obrazów pozostanie bez zmian.")) return;
-    await this.mutate(() => clearAdminResults({ session: this.getSessionValue, fetchImpl: this.fetchImpl }), "Wyczyszczono historię");
+    if (!window.confirm("Usunąć WSZYSTKIE wyniki zarejestrowanych graczy? Nie można tego cofnąć. Konta i obrazy pozostaną bez zmian.")) return;
+    await this.mutate(session => clearAdminResults({ session, fetchImpl: this.fetchImpl }), "Wyczyszczono historię");
   }
 
   async mutate(operation, label) {
@@ -258,8 +250,8 @@ export class AdminResultsPanel {
     this.get("next").disabled = true;
     this.status("Zapisywanie zmiany…");
     try {
-      this.getSessionValue = await this.credentials();
-      const count = await operation();
+      const session = await this.credentials();
+      const count = await operation(session);
       if (!this.active || seq !== this.seq) return;
       this.lastActionMessage = `${label}: ${count}.`;
       this.status(this.lastActionMessage);
@@ -267,7 +259,6 @@ export class AdminResultsPanel {
       this.handleError(error, seq);
       return;
     } finally {
-      this.getSessionValue = null;
       if (seq === this.seq) {
         this.busy = false;
         this.mutationBusy = false;

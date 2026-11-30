@@ -1,16 +1,12 @@
-/** R2 results explorer: server-side search / filters / pagination; admin JWT only. */
+/** AUTH05D: Admin result access through verified Auth/Edge, never legacy REST. */
 import { resolveSupabasePublicConfig } from "./supabase-public-config.js";
 import { SUPABASE_PUBLIC_CONFIG } from "./supabase-config.js";
 
 export const RESULTS_PAGE_SIZE = 25;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ID_FIELDS = ["player_id", "browser_id", "client_session_id", "id"];
-const SORTS = {
-  newest: "received_at.desc,id.desc",
-  oldest: "received_at.asc,id.asc",
-  best: "accuracy_percent.desc,received_at.desc,id.desc",
-  most: "correct_answers.desc,received_at.desc,id.desc"
-};
+const MODES = new Set(["", "classic", "speed-run"]);
+const DIFFICULTIES = new Set(["", "easy", "medium", "hard"]);
+const SORTS = new Set(["newest", "oldest", "best", "most"]);
 
 export class AdminResultsError extends Error {
   constructor(code, message, status = null) {
@@ -19,39 +15,6 @@ export class AdminResultsError extends Error {
     this.code = code;
     this.status = status;
   }
-}
-
-export function resultFiltersUrl(filters = {}, { page = 0, size = RESULTS_PAGE_SIZE, projectUrl } = {}) {
-  if (!projectUrl) throw new Error("Missing project URL");
-  const url = new URL(`${projectUrl.replace(/\/$/, "")}/rest/v1/game_results`);
-  const params = url.searchParams;
-  params.set("select", "id,client_session_id,browser_id,player_id,player_name,game_mode,difficulty,selected_cards,correct_answers,attempts,accuracy_percent,finished_at_client,received_at");
-  const query = String(filters.search || "").trim().slice(0, 80);
-  if (query) {
-    if (UUID.test(query)) {
-      params.set("or", `(${ID_FIELDS.map(field => `${field}.eq.${query}`).join(",")})`);
-    } else {
-      // The R1 name alphabet permits Unicode letters, numbers, underscore and hyphen.
-      // Exclude PostgREST operators/wildcards so arbitrary text cannot modify filters.
-      const term = query.replace(/[^\p{L}\p{N}_-]/gu, "").replace(/_/g, "\\_");
-      if (term) params.set("player_name", `ilike.*${term}*`);
-    }
-  }
-  if (["classic", "speed-run"].includes(filters.mode)) params.set("game_mode", `eq.${filters.mode}`);
-  if (["easy", "medium", "hard"].includes(filters.difficulty) && filters.mode === "speed-run") {
-    params.set("difficulty", `eq.${filters.difficulty}`);
-  }
-  // Date inputs are converted to instant boundaries by caller, respecting local timezone.
-  if (filters.fromInstant && Number.isFinite(Date.parse(filters.fromInstant))) params.set("finished_at_client", `gte.${filters.fromInstant}`);
-  if (filters.untilInstant && Number.isFinite(Date.parse(filters.untilInstant))) {
-    // Two conditions for one column require explicit AND, with an inclusive-exclusive range.
-    if (filters.fromInstant) {
-      params.delete("finished_at_client");
-      params.set("and", `(finished_at_client.gte.${filters.fromInstant},finished_at_client.lt.${filters.untilInstant})`);
-    } else params.set("finished_at_client", `lt.${filters.untilInstant}`);
-  }
-  params.set("order", SORTS[filters.sort] || SORTS.newest);
-  return url;
 }
 
 export function dateInputRange(start, end) {
@@ -66,80 +29,109 @@ export function dateInputRange(start, end) {
   return { fromInstant: parseLocal(start), untilInstant: parseLocal(end, true) };
 }
 
-function resolveRequest(session, config) {
+export function normalizeResultFilters(filters = {}) {
+  const search = String(filters.search ?? "").trim();
+  const mode = filters.mode || "";
+  const difficulty = filters.difficulty || "";
+  const sort = filters.sort || "newest";
+  if (search.length > 80 || !MODES.has(mode) || !DIFFICULTIES.has(difficulty) ||
+      !SORTS.has(sort) || (difficulty && mode !== "speed-run")) {
+    throw new AdminResultsError("VALIDATION", "Nieprawidłowe filtry wyników.");
+  }
+  const from = filters.fromInstant || null;
+  const until = filters.untilInstant || null;
+  if ((from && !Number.isFinite(Date.parse(from))) ||
+      (until && !Number.isFinite(Date.parse(until))) ||
+      (from && until && Date.parse(from) >= Date.parse(until))) {
+    throw new AdminResultsError("VALIDATION", "Nieprawidłowy zakres dat.");
+  }
+  return { search, mode, difficulty, from, until, sort };
+}
+
+function assertUuid(value) {
+  if (typeof value !== "string" || !UUID.test(value)) {
+    throw new AdminResultsError("ID", "Nieprawidłowy identyfikator rozgrywki.");
+  }
+  return value;
+}
+
+async function requestGameAdmin(action, payload, {
+  session, config = SUPABASE_PUBLIC_CONFIG, fetchImpl
+} = {}) {
   if (!session?.access_token) throw new AdminResultsError("SESSION", "Zaloguj się ponownie.", 401);
   const resolved = resolveSupabasePublicConfig(config);
   if (!resolved.configured) throw new AdminResultsError("CONFIG", "Brak konfiguracji Supabase.");
-  return resolved;
-}
-
-async function authorizedRequest(url, { session, config, fetchImpl, method = "GET", body, extraHeaders = {} } = {}) {
-  const resolved = resolveRequest(session, config);
-  if (typeof fetchImpl !== "function") throw new AdminResultsError("NETWORK", "Brak dostępu do sieci.");
+  // The native Window.fetch needs the Window receiver; do not capture it
+  // unbound as an instance method (AUTH05C.5 regression).
+  const transport = fetchImpl ?? ((...args) => globalThis.fetch(...args));
+  if (typeof transport !== "function") throw new AdminResultsError("NETWORK", "Brak dostępu do sieci.");
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timeout = setTimeout(() => controller.abort(), 15000);
   let response;
   try {
-    response = await fetchImpl(url || `${resolved.projectUrl}/rest/v1/game_results`, {
-      method,
+    response = await transport(`${resolved.projectUrl}/functions/v1/auth05-game`, {
+      method: "POST",
       cache: "no-store",
       signal: controller.signal,
       headers: {
         apikey: resolved.publishableKey,
         Authorization: `Bearer ${session.access_token}`,
-        Accept: "application/json",
-        ...extraHeaders,
-        ...(body !== undefined ? { "Content-Type": "application/json" } : {})
+        "Content-Type": "application/json",
+        Accept: "application/json"
       },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+      body: JSON.stringify({ action, ...payload })
     });
   } catch (error) {
-    throw new AdminResultsError(error?.name === "AbortError" ? "TIMEOUT" : "NETWORK", "Nie udało się pobrać danych z Supabase.");
-  } finally { clearTimeout(timer); }
-  if (!response.ok) {
-    throw new AdminResultsError(
-      response.status === 401 || response.status === 403 ? "SESSION" : "SERVER",
-      response.status === 401 || response.status === 403 ? "Sesja wygasła lub brak dostępu do wyników." : `Operacja nie powiodła się (HTTP ${response.status}).`,
-      response.status
-    );
+    const timeoutError = error?.name === "AbortError";
+    throw new AdminResultsError(timeoutError ? "TIMEOUT" : "NETWORK",
+      timeoutError ? "Serwer wyników nie odpowiedział na czas." : "Nie udało się połączyć z serwerem wyników.");
+  } finally {
+    clearTimeout(timeout);
   }
-  return response;
+  if (!response.ok) {
+    const authFailure = response.status === 401 || response.status === 403;
+    throw new AdminResultsError(authFailure ? "SESSION" : "SERVER",
+      authFailure ? "Sesja wygasła lub brak dostępu do wyników."
+        : `Operacja na wynikach nie powiodła się (HTTP ${response.status}).`, response.status);
+  }
+  try { return await response.json(); }
+  catch { throw new AdminResultsError("RESPONSE", "Nieprawidłowa odpowiedź serwera wyników."); }
 }
 
-export async function listAdminResults({ session, filters = {}, page = 0, config = SUPABASE_PUBLIC_CONFIG, fetchImpl = globalThis.fetch } = {}) {
-  const resolved = resolveRequest(session, config);
-  const p = Math.max(0, Math.floor(page) || 0);
-  const start = p * RESULTS_PAGE_SIZE;
-  const url = resultFiltersUrl(filters, { projectUrl: resolved.projectUrl });
-  const response = await authorizedRequest(url.toString(), {
-    session, config, fetchImpl,
-    extraHeaders: { Prefer: "count=exact", Range: `${start}-${start + RESULTS_PAGE_SIZE - 1}` }
-  });
-  let rows;
-  try { rows = await response.json(); }
-  catch { throw new AdminResultsError("RESPONSE", "Nieprawidłowa odpowiedź serwera."); }
-  if (!Array.isArray(rows)) throw new AdminResultsError("RESPONSE", "Odpowiedź nie zawiera listy wyników.");
-  const range = response.headers?.get?.("content-range") || "";
-  const totalMatch = range.match(/\/(\d+)$/);
-  const total = totalMatch ? Number(totalMatch[1]) : null;
-  return { rows, page: p, total, hasNext: total === null ? rows.length === RESULTS_PAGE_SIZE : start + rows.length < total };
+export async function listAdminResults({ session, filters = {}, page = 0, ...options } = {}) {
+  const p = Math.floor(Number(page));
+  if (!Number.isInteger(p) || p < 0 || p * RESULTS_PAGE_SIZE > 100000) {
+    throw new AdminResultsError("VALIDATION", "Nieprawidłowa strona wyników.");
+  }
+  const result = await requestGameAdmin("admin_results", {
+    limit: RESULTS_PAGE_SIZE, offset: p * RESULTS_PAGE_SIZE,
+    filters: normalizeResultFilters(filters)
+  }, { session, ...options });
+  if (!result || !Array.isArray(result.items) ||
+      !Number.isSafeInteger(Number(result.total)) || Number(result.total) < 0 ||
+      result.items.length > RESULTS_PAGE_SIZE ||
+      !result.items.every(row => UUID.test(row?.game_id || "") &&
+        UUID.test(row?.user_id || "") && typeof row?.player_name === "string")) {
+    throw new AdminResultsError("RESPONSE", "Serwer nie potwierdził listy wyników kont.");
+  }
+  const total = Number(result.total);
+  return { rows: result.items, page: p, total, hasNext: p * RESULTS_PAGE_SIZE + result.items.length < total };
 }
 
-async function callAdminRpc(name, args, { session, config = SUPABASE_PUBLIC_CONFIG, fetchImpl = globalThis.fetch } = {}) {
-  const resolved = resolveRequest(session, config);
-  const response = await authorizedRequest(`${resolved.projectUrl}/rest/v1/rpc/${name}`, {
-    session, config, fetchImpl, method: "POST", body: args
-  });
-  const value = await response.json().catch(() => null);
-  if (!Number.isSafeInteger(value) || value < 0) throw new AdminResultsError("RESPONSE", "Serwer nie potwierdził liczby usuniętych wpisów.");
-  return value;
+export async function deleteAdminResult(gameId, { session, ...options } = {}) {
+  const result = await requestGameAdmin("admin_delete_result", {
+    game_id: assertUuid(gameId)
+  }, { session, ...options });
+  if (!Number.isSafeInteger(result?.deleted) || result.deleted !== 1) {
+    throw new AdminResultsError("RESPONSE", "Serwer nie potwierdził usunięcia wyniku.");
+  }
+  return result.deleted;
 }
 
-export async function deleteAdminResult(id, options) {
-  if (!UUID.test(id || "")) throw new AdminResultsError("ID", "Nieprawidłowy identyfikator gry.");
-  return callAdminRpc("admin_delete_game_result", { p_game_id: id }, options);
-}
-
-export async function clearAdminResults(options) {
-  return callAdminRpc("admin_clear_game_results", {}, options);
+export async function clearAdminResults({ session, ...options } = {}) {
+  const result = await requestGameAdmin("admin_clear_results", {}, { session, ...options });
+  if (!Number.isSafeInteger(result?.deleted) || result.deleted < 0) {
+    throw new AdminResultsError("RESPONSE", "Serwer nie potwierdził wyczyszczenia historii.");
+  }
+  return result.deleted;
 }

@@ -32,10 +32,25 @@ Deno.serve(async (req:Request): Promise<Response> => {
     if (body.action==='admin_results') {
       const actor=await ensureAdmin(req);
       const {limit,offset}=pageRequest(body);
+      const filters=adminResultFilters(body.filters);
       const data=await call(serviceClient(),'auth05_admin_results',{
-        p_actor:actor,p_limit:limit,p_offset:offset
+        p_actor:actor,p_limit:limit,p_offset:offset,p_filters:filters
       });
       return respond(origin,200,data);
+    }
+    if (body.action==='admin_delete_result') {
+      const actor=await ensureAdmin(req);
+      const deleted=await call(serviceClient(),'auth05_admin_delete_result',{
+        p_actor:actor,p_game_id:uuid(body.game_id)
+      });
+      return respond(origin,200,{deleted});
+    }
+    if (body.action==='admin_clear_results') {
+      const actor=await ensureAdmin(req);
+      const deleted=await call(serviceClient(),'auth05_admin_clear_results',{
+        p_actor:actor
+      });
+      return respond(origin,200,{deleted});
     }
 
     const {userId}=await ensureUser(req);
@@ -86,6 +101,34 @@ Deno.serve(async (req:Request): Promise<Response> => {
     }
   } catch(error) { return handleError(origin,error); }
 });
+
+// Only allow the explicit Admin Results filter contract. SQL validates again.
+function adminResultFilters(value:unknown) {
+  if (value===undefined) return {};
+  if (!value || typeof value!=='object' || Array.isArray(value))
+    throw new DomainError('INVALID_FILTERS');
+  const raw=value as Record<string,unknown>;
+  const allowed=['search','mode','difficulty','sort','from','until'];
+  if (Object.keys(raw).some(key=>!allowed.includes(key)))
+    throw new DomainError('INVALID_FILTERS');
+  const safe:Record<string,string|null>={};
+  for (const key of allowed) {
+    const item=raw[key];
+    if (item===undefined || item===null || item==='') continue;
+    if (typeof item!=='string') throw new DomainError('INVALID_FILTERS');
+    safe[key]=item;
+  }
+  if ((safe.search?.length ?? 0)>80 ||
+      (safe.mode && !['classic','speed-run'].includes(safe.mode)) ||
+      (safe.difficulty && !['easy','medium','hard'].includes(safe.difficulty)) ||
+      (safe.difficulty && safe.mode!=='speed-run') ||
+      (safe.sort && !['newest','oldest','best','most'].includes(safe.sort)) ||
+      ['from','until'].some(k=>safe[k] && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(safe[k]!)))
+    throw new DomainError('INVALID_FILTERS');
+  if (safe.from && safe.until && Date.parse(safe.from)>=Date.parse(safe.until))
+    throw new DomainError('INVALID_FILTERS');
+  return safe;
+}
 
 async function call(db:ReturnType<typeof serviceClient>,name:string,args:Record<string,unknown>) {
   const {data,error}=await db.rpc(name,args);

@@ -28,7 +28,7 @@ import {
 import { DeleteDrainCoordinator } from "../js/delete-queue.js";
 import { moveGameImageToClass, runSequentialMoveBatch } from "../js/content-class-move.js";
 import { UploadPreparationWorkerClient } from "../js/upload-worker-client.js";
-import { AdminResultsPanel } from "../js/admin-results-ui.js";
+import { AdminResultsPanel } from "../js/admin-results-ui.js?v=auth05d1";
 import { AdminStreakPanel } from "../js/admin-streak-ui.js";
 import { AdminUsersPanel } from "../js/admin-users-ui.js?v=auth05c";
 import { enhanceAdminChoiceSelects } from "../js/admin-choice-select.js";

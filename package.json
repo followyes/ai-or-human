@@ -1,11 +1,11 @@
 {
   "name": "ai-or-human",
-  "version": "1.7.1-b-auth-05c-final-unified",
+  "version": "1.7.1-b-auth-05d-results-unified",
   "private": true,
   "type": "module",
   "scripts": {
-    "pretest": "node --check js/auth05c-game-ui.js && node --check js/player-auth.js && node --check js/player-auth-ui.js && node --check js/admin-private-assets.js && node --check js/admin-content.js && node --check js/admin-users.js && node --check js/supabase-public-config.js && node --check js/content-class-move.js && node --check admin/admin.js && node --check scripts/build-site.js",
-    "test": "node --test scripts/test-auth02.mjs scripts/test-auth03.mjs scripts/test-auth04.mjs scripts/test-auth04c.mjs scripts/test-auth05b.mjs scripts/test-auth05c.mjs scripts/test-unified-auth05.mjs",
+    "pretest": "node --check js/auth05c-game-ui.js && node --check js/player-auth.js && node --check js/player-auth-ui.js && node --check js/admin-results.js && node --check js/admin-results-ui.js && node --check js/admin-private-assets.js && node --check js/admin-content.js && node --check js/admin-users.js && node --check js/supabase-public-config.js && node --check js/content-class-move.js && node --check admin/admin.js && node --check scripts/build-site.js",
+    "test": "node --test scripts/test-auth02.mjs scripts/test-auth03.mjs scripts/test-auth04.mjs scripts/test-auth04c.mjs scripts/test-auth05b.mjs scripts/test-auth05c.mjs scripts/test-unified-auth05.mjs scripts/test-auth05d.mjs",
     "build": "node scripts/build-site.js"
   }
 }
