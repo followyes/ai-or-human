@@ -3,7 +3,7 @@ export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const CODE_PREFIX = 'AOH';
 export const MAX_CODES_PER_BATCH = 25;
 export const MAX_EXPIRATION_DAYS = 90;
-export const REGISTRATION_LINK_BASE = 'https://followyes.github.io/ai-or-human/';
+export const REGISTRATION_LINK_BASE = 'https://followyes.github.io/ai-or-human/preview/';
 
 export class DomainError extends Error {
   constructor(code, status = 400) { super(code); this.name = 'DomainError'; this.code = code; this.status = status; }
@@ -59,10 +59,12 @@ export function validateUuid(value) {
 }
 
 export function validateBatch(input) {
-  const count = input?.count, days = input?.days;
+  const count = input?.count, days = input?.days, license = input?.license;
   if (!Number.isSafeInteger(count) || count < 1 || count > MAX_CODES_PER_BATCH ||
       !Number.isSafeInteger(days) || days < 1 || days > MAX_EXPIRATION_DAYS) throw new DomainError('INVALID_BATCH');
-  return { count, days };
+  if (!['3','7','14','30','lifetime'].includes(license)) throw new DomainError('INVALID_LICENSE');
+  return {count,days,license_kind:license==='lifetime'?'lifetime':'limited',
+    license_days:license==='lifetime'?null:Number(license)};
 }
 
 export function buildInvitationLink(code, siteUrl = REGISTRATION_LINK_BASE) {

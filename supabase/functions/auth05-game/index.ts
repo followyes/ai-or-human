@@ -6,7 +6,7 @@ import {
   answerRequest, pageRequest, publicCard, cleanError
 } from '../_shared/auth05-contract.mjs';
 
-// AUTH-05B: isolated, additive API. The public legacy game is not wired to it.
+// AUTH05C: sole AUTH player game API; account licence checked in every SQL RPC.
 // Each player call verifies a real Supabase Auth user and every SQL operation
 // checks the current account status again while holding its game row lock.
 // Service-role credentials never leave this Edge Function.
@@ -48,6 +48,23 @@ Deno.serve(async (req:Request): Promise<Response> => {
         p_actor:actor,p_image_id:imageId,p_expected_path:prepared.private_path
       });
       return respond(origin,200,{status:'ready'});
+    }
+    if (body.action==='unstage_asset') {
+      const actor=await ensureAdmin(req);
+      const imageId=uuid(body.image_id);
+      const db=serviceClient();
+      const details=await call(db,'auth05_asset_removal_details',{
+        p_actor:actor,p_image_id:imageId
+      });
+      if (details.status==='absent') return respond(origin,200,{status:'absent'});
+      // The private Storage copy must disappear BEFORE its DB mapping is removed.
+      const {error:removeError}=await db.storage.from(PRIVATE_BUCKET)
+        .remove([details.private_path]);
+      if (removeError) throw new DomainError('PRIVATE_ASSET_REMOVE_FAILED',503);
+      const removed=await call(db,'auth05_remove_asset',{
+        p_actor:actor,p_image_id:imageId
+      });
+      return respond(origin,200,removed);
     }
     if (body.action==='admin_results') {
       const actor=await ensureAdmin(req);

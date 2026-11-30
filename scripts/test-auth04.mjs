@@ -146,7 +146,7 @@ test('AUTH-04A code-only flow never triggers SMTP/recovery endpoints or accepts 
   assert.doesNotMatch(register,/auth\.admin\.inviteUserByEmail/);
 });
 
-test('AUTH-04 public UI is additive, linked, accessible, and Admin codes reveal only on demand',()=>{
+test('AUTH04 legacy UI stays isolated from AUTH05C preview; Admin codes reveal on demand',()=>{
   const html=readFileSync(join(root,'index.html'),'utf8');
   const css=readFileSync(join(root,'css/style.css'),'utf8');
   const admin=readFileSync(join(root,'js/admin-users-ui.js'),'utf8');
@@ -163,5 +163,5 @@ test('AUTH-04 public UI is additive, linked, accessible, and Admin codes reveal 
   assert.match(admin,/Kod skopiowany!/);
   assert.match(adminHtml,/id="users-toast"[^>]+aria-live="polite"/);
   assert.doesNotMatch(adminHtml,/value="revoked">Unieważnione/);
-  assert.equal((adminHtml.match(/data-users-choice/g) || []).length,4);
+  assert.equal((adminHtml.match(/data-users-choice/g) || []).length,5);
 });

@@ -2,7 +2,7 @@
 import {
   AdminUsersError, listIssuedCodes, revealIssuedCode, issueCodes, revokeIssuedCode,
   listPlayerAccounts, changePlayerStatus
-} from './admin-users.js?v=auth04c';
+} from './admin-users.js?v=auth05c';
 
 const labels = Object.freeze({
   available: 'Aktywny', reserved: 'Zarezerwowany', consumed: 'Wykorzystany',
@@ -34,7 +34,7 @@ export class AdminUsersPanel {
     this.root = root; this.getSession = getSession; this.onAuthFailure = onAuthFailure;
     this.fetchImpl = fetchImpl; this.confirmAction = confirmAction; this.copyText = copyText;
     this.els = Object.fromEntries([
-      'users-generate-form','users-code-count','users-code-days','users-generate-button',
+      'users-generate-form','users-code-count','users-code-days','users-license','users-generate-button',
       'users-code-filter','users-codes-list','users-codes-refresh',
       'users-account-search','users-account-filter','users-accounts-list','users-accounts-more',
       'users-status'
@@ -170,11 +170,13 @@ export class AdminUsersPanel {
     if (this.codes.some(row => row.status === 'available') &&
       !this.confirmAction('Masz już aktywne kody. Możesz je otworzyć przyciskiem „Pokaż”. Czy na pewno wygenerować kolejne?')) return;
     const count = Number(this.get('code-count').value), days = Number(this.get('code-days').value);
+    const license = this.get('license').value;
     await this.run(async (options, revision) => {
-      const result = await issueCodes(count, days, options);
+      const result = await issueCodes(count, days, license, options);
       if (revision !== this.revision || !this.active) return;
       const rows = result.codes.map(item => ({
         id:item.id, code_hint:item.code.slice(-4), expires_at:result.expires_at,
+        license_kind:result.license_kind,license_days:result.license_days,
         status:'available', can_reveal:true, can_delete:true
       }));
       this.codes = [...rows, ...this.codes].slice(0,250);
@@ -223,6 +225,7 @@ export class AdminUsersPanel {
       const meta = node(doc, 'div', 'users-row-main');
       meta.append(node(doc,'strong','',`Kod ····${item.code_hint || '—'}`));
       meta.append(node(doc,'span','users-meta',`Ważny do ${shortDate(item.expires_at)}`));
+      meta.append(node(doc,'span','users-meta',`Licencja: ${item.license_kind==='limited'?`${item.license_days} dni od rejestracji`:'Lifetime'}`));
       const actions = node(doc, 'div', 'users-row-actions');
       actions.append(node(doc,'span',`users-state users-state-${item.status}`,labels[item.status] || 'Nieznany'));
       if (item.can_reveal) actions.append(button(doc,this.revealed.has(item.id) ? 'Ukryj' : 'Pokaż',
@@ -273,6 +276,9 @@ export class AdminUsersPanel {
       const row = node(doc,'div','users-row'), meta = node(doc,'div','users-row-main');
       meta.append(node(doc,'strong','',item.player_name));
       meta.append(node(doc,'span','users-meta',`Od ${shortDate(item.created_at)} · ${item.user_id.slice(0,8)}…`));
+      meta.append(node(doc,'span','users-meta',item.license_kind==='lifetime' ? 'Licencja: Lifetime' :
+        `Licencja: ${item.license_days} dni · do ${shortDate(item.license_expires_at)}${
+          item.license_expires_at && Date.parse(item.license_expires_at)<=Date.now()?' · wygasła':''}`));
       const actions = node(doc,'div','users-row-actions');
       actions.append(node(doc,'span',`users-state users-state-${item.status}`,labels[item.status] || 'Nieznany'));
       actions.append(button(doc,item.status === 'blocked' ? 'Odblokuj' : 'Zablokuj',

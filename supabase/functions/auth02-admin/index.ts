@@ -19,7 +19,7 @@ Deno.serve(async (req:Request): Promise<Response> => {
     const admin=serviceClient();
     switch(body.action) {
       case 'generate': {
-        const {count,days}=validateBatch(body);
+        const {count,days,license_kind,license_days}=validateBatch(body);
         const batchId=crypto.randomUUID();
         const plainCodes=Array.from({length:count},()=>createCode());
         // ALL envelopes are encrypted before the SQL batch transaction.
@@ -28,18 +28,20 @@ Deno.serve(async (req:Request): Promise<Response> => {
         const keyHex=Deno.env.get('AUTH04_CODE_ENCRYPTION_KEY');
         const digests=await Promise.all(plainCodes.map(async (code,i)=>({
           ...(await encryptIssuedCode(code,ids[i],keyHex)),
-          digest:await hmacHex(c.hmacSecret,`code:${code}`),hint:code.slice(-4)
+          digest:await hmacHex(c.hmacSecret,`code:${code}`),hint:code.slice(-4),
+          license_kind,license_days
         })));
         const created=await rpc(admin,'auth02_issue_batch',{
           p_admin_id:actor,p_batch_id:batchId,p_days:days,p_codes:digests
         });
         if (created?.count!==count ||
-          !plainCodes.every((_,i)=>created.codes?.[i]?.id===ids[i])) {
+          !plainCodes.every((_,i)=>created.codes?.[i]?.id===ids[i]) ||
+          created.license_kind!==license_kind || created.license_days!==license_days) {
           throw new DomainError('ISSUE_INTEGRITY_FAILED',503);
         }
         // A lost HTTP response is now recoverable through Admin-only reveal.
         return respond(origin,201,{
-          batch_id:batchId,expires_at:created.expires_at,
+          batch_id:batchId,expires_at:created.expires_at,license_kind,license_days,
           codes:plainCodes.map((code,i)=>({id:ids[i],code,link:buildInvitationLink(code)}))
         });
       }

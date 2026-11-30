@@ -56,7 +56,7 @@ test('Admin Users renders one canonical list, clears sensitive data on tab chang
     closest(selector) { return selector === '[data-users-action]' && this.dataset.usersAction ? this : null; }
   }
   const ids = [
-    'generate-form','code-count','code-days','generate-button',
+    'generate-form','code-count','code-days','license','generate-button',
     'code-filter','codes-list','codes-refresh','account-search','account-filter',
     'accounts-list','accounts-more','status','toast'
   ];
@@ -88,12 +88,12 @@ test('Admin Users renders one canonical list, clears sensitive data on tab chang
 });
 test('Issue form validates both bounds before any request',async()=> {
  for (const [c,d] of [[0,7],[26,7],[1,0],[1,91],[1.5,7]]) {
-  await assert.rejects(issueCodes(c,d,opt({})),e=>e instanceof AdminUsersError && e.code==='INVALID_BATCH');
+  await assert.rejects(issueCodes(c,d,'7',opt({})),e=>e instanceof AdminUsersError && e.code==='INVALID_BATCH');
  }
 });
 test('Raw codes are returned only from issuance, not history',async()=> {
  const issued=[{id:uuid,code:'AOH-ABCDEFGH-JKLMNPQR-STUVWXYZ-23456789',link:'https://example.org/#register=abc'}];
- const result=await issueCodes(1,7,opt({codes:issued}));
+ const result=await issueCodes(1,7,'7',opt({codes:issued,license_kind:'limited',license_days:7}));
  assert.deepEqual(result.codes,issued);
  const listed=await listIssuedCodes(opt({codes:[{id:uuid,code_hint:'6789',status:'available'}]}));
  assert.equal(listed[0].code,undefined);

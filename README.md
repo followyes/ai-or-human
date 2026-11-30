@@ -1,5 +1,11 @@
 # AI OR HUMAN
 
+## AUTH05C — prywatna gra i licencja (source-ready, live QA open)
+
+Nowa, izolowana gra wyłącznie dla kont Supabase Auth znajduje się pod **`/preview/`**. Rejestracja jest możliwa tylko kodem z panelu Admin, a osobny okres licencji 3/7/14/30 dni lub Lifetime rozpoczyna się przy skutecznym zatwierdzeniu rejestracji. `auth05-game` obsługuje prywatne AVIF, Classic/Speed, serwerową ocenę, terminy i własne wyniki; blokada oraz wygaśnięcie są sprawdzane w SQL przy każdej akcji. Admin ma sekwencyjne przygotowanie obrazów do prywatnego Storage.
+
+**Ważne:** bieżący `/index.html` celowo pozostaje starą anonimową grą aż do skoordynowanego AUTH07. Nie należy traktować testów starej gry jako potwierdzenia nowej rotacji: AUTH06 (bez powtórzeń przez wszystkie sesje i urządzenia) jest jeszcze otwarty. Wdrożenie SQL/Edge i prawdziwe E2E są **NOT RUN**. Aktualny runbook jest poza repo: `OUTSIDE_REPO/AUTH/AUTH_05/AUTH05C_IMPLEMENTATION_AND_DEPLOY.md` w paczce właściciela.
+
 Mobilna gra przeglądarkowa: rozpoznawanie, czy obraz stworzył człowiek, czy AI. GitHub Pages + Supabase.
 
 ## Aktualne funkcje (baseline V1.7.1B-R2.5.1)

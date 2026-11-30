@@ -28,6 +28,15 @@ const AUTH_MESSAGES = Object.freeze({
   same_password: 'Nowe hasło musi być inne niż dotychczasowe.'
 });
 
+export function accountPlayability(profile, nowMs = Date.now()) {
+  if (!profile) return 'unregistered';
+  if (profile.status !== 'active') return 'blocked';
+  if (profile.license_kind === 'lifetime' && profile.license_expires_at === null) return 'active';
+  if (profile.license_kind !== 'limited') return 'expired';
+  const expires = Date.parse(profile.license_expires_at);
+  return Number.isFinite(expires) && expires > nowMs ? 'active' : 'expired';
+}
+
 export class PlayerAuthError extends Error {
   constructor(code, message = null, status = null) {
     super(message || AUTH_MESSAGES[code] || 'Nie udało się wykonać operacji. Spróbuj ponownie.');
@@ -240,6 +249,19 @@ export class PlayerAuthService {
     return this.refreshPromise;
   }
 
+  async accessToken() {
+    if (!this.session) throw new PlayerAuthError('LOGIN_REQUIRED', 'Zaloguj się, aby zagrać.', 401);
+    if (this.session.expires_at <= Math.floor(this.now() / 1000) + 120) await this.refresh();
+    return this.session.access_token;
+  }
+
+  async game(action, payload = {}) {
+    return this.request('/functions/v1/auth05-game', {
+      method:'POST', accessToken:await this.accessToken(),
+      body:{action,...payload}, timeoutMs:30000
+    });
+  }
+
   async currentAccount() {
     if (!this.session) return null;
     let session = this.session;
@@ -252,7 +274,7 @@ export class PlayerAuthService {
       user = await this.getUser(session);
     }
     if (user.id !== session.user.id) { this.clear(); throw new PlayerAuthError('INVALID_SESSION'); }
-    const rows = await this.request(`/rest/v1/player_accounts?select=player_name,status&user_id=eq.${encodeURIComponent(user.id)}&limit=1`, {
+    const rows = await this.request(`/rest/v1/player_accounts?select=player_name,status,license_kind,license_days,license_activated_at,license_expires_at&user_id=eq.${encodeURIComponent(user.id)}&limit=1`, {
       accessToken: session.access_token
     });
     if (!Array.isArray(rows)) throw new PlayerAuthError('RESPONSE');

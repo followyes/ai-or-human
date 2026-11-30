@@ -59,6 +59,8 @@ export function publicCard(payload, signedUrl) {
 
 export function cleanError(error) {
   // Real Postgres errors must not be sent as raw messages or SQL details.
+  if (error?.code === 'P0001' && error?.message === 'IMAGE_IN_ACTIVE_GAME')
+    return new DomainError('IMAGE_IN_ACTIVE_GAME',409);
   if (error?.code === '42501') return new DomainError('ACCOUNT_NOT_ACTIVE', 403);
   if (error?.code === 'P0002') return new DomainError('GAME_NOT_FOUND', 404);
   if (error?.code === '23505') return new DomainError('CONFLICT_RETRY', 409);

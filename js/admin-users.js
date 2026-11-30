@@ -15,6 +15,7 @@ const messages = Object.freeze({
   ADMIN_LOGIN_REQUIRED: 'Sesja administratora wygasła. Zaloguj się ponownie.',
   ADMIN_FORBIDDEN: 'Konto nie ma uprawnień administratora.',
   INVALID_BATCH: 'Podaj liczbę kodów od 1 do 25 i ważność od 1 do 90 dni.',
+  INVALID_LICENSE: 'Wybierz długość licencji.',
   CODE_NOT_REVOCABLE: 'Nie można usunąć tego kodu. Może być już używany lub wykorzystany.',
   CODE_NOT_REVEALABLE: 'Tego kodu nie można już otworzyć. Odśwież listę.',
   CODE_INTEGRITY_FAILED: 'Bezpieczny odczyt kodu nie powiódł się. Nie używaj tej wartości.',
@@ -34,10 +35,12 @@ export function assertUuid(value) {
   return value;
 }
 
-export function validateIssueForm(count, days) {
+export function validateIssueForm(count, days, license) {
   if (!Number.isSafeInteger(count) || count < 1 || count > 25 || !Number.isSafeInteger(days) || days < 1 || days > 90)
     throw new AdminUsersError('INVALID_BATCH', messages.INVALID_BATCH);
-  return {count, days};
+  if (!['3','7','14','30','lifetime'].includes(license))
+    throw new AdminUsersError('INVALID_LICENSE', messages.INVALID_LICENSE);
+  return {count, days, license};
 }
 
 export async function adminUsersRequest(action, payload = {}, {
@@ -93,16 +96,18 @@ export async function revealIssuedCode(id,options) {
   try { url=new URL(result.link); }
   catch {throw new AdminUsersError('RESPONSE','Serwer zwrócił nieprawidłowy link.');}
   if (url.origin!=='https://followyes.github.io' ||
-    url.pathname!=='/ai-or-human/' ||
+    url.pathname!=='/ai-or-human/preview/' ||
     url.search!=='' || url.hash!==`#register=${encodeURIComponent(result.code)}`) {
     throw new AdminUsersError('RESPONSE','Serwer zwrócił nieprawidłowy link.');
   }
   return {id:codeId,code:result.code,link:result.link};
 }
-export async function issueCodes(count, days, options) {
-  const result = await adminUsersRequest('generate', validateIssueForm(count, days), options);
+export async function issueCodes(count, days, license, options) {
+  const result = await adminUsersRequest('generate', validateIssueForm(count, days, license), options);
   if (!Array.isArray(result?.codes) || result.codes.length !== count ||
-    !result.codes.every(item => typeof item.code === 'string' && typeof item.link === 'string' && UUID.test(item.id))) {
+    !result.codes.every(item => typeof item.code === 'string' && typeof item.link === 'string' && UUID.test(item.id)) ||
+    result.license_kind !== (license==='lifetime'?'lifetime':'limited') ||
+    result.license_days !== (license==='lifetime'?null:Number(license))) {
     throw new AdminUsersError('RESPONSE', 'Serwer nie potwierdził kompletnej listy kodów. Sprawdź historię przed ponowieniem.');
   }
   return result;

@@ -55,6 +55,7 @@ test('Link uses same code in URL fragment, not query string',()=>{
   assert.equal(new URL(link).search,'');
   assert.equal(new URL(link).hash,`#register=${VALID_CODE}`);
   assert.equal(new URL(link).origin,'https://followyes.github.io');
+  assert.equal(new URL(link).pathname,'/ai-or-human/preview/');
 });
 test('Validation rejects invalid, empty or replay-shaping inputs',()=>{
   assert.throws(()=>normalizeCode('AOH-TEST'),DomainError);
@@ -64,7 +65,11 @@ test('Validation rejects invalid, empty or replay-shaping inputs',()=>{
   assert.throws(()=>validateRegistrationInput({...VALID_USER,request_key:'x'}),DomainError);
   assert.throws(()=>validateBatch({days:0,count:1}),DomainError);
   assert.throws(()=>validateBatch({days:7,count:26}),DomainError);
-  assert.deepEqual(validateBatch({days:7,count:5}),{days:7,count:5});
+  assert.throws(()=>validateBatch({days:7,count:5}),e=>e.code==='INVALID_LICENSE');
+  assert.deepEqual(validateBatch({days:7,count:5,license:'30'}),
+    {days:7,count:5,license_kind:'limited',license_days:30});
+  assert.deepEqual(validateBatch({days:7,count:5,license:'lifetime'}),
+    {days:7,count:5,license_kind:'lifetime',license_days:null});
 });
 test('Deterministic HMAC is keyed, same message same digest',async()=>{
   const a=await hmacHex('a'.repeat(64),'code:'+VALID_CODE);

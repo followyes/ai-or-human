@@ -2,7 +2,7 @@
  * AUTH-04 — account UI only. Until AUTH-05 this does not gate public gameplay,
  * change browser-local profiles, migrate historical results or alter Storage.
  */
-import { PlayerAuthService, PlayerAuthError, parsePlayerAuthHash } from './player-auth.js?v=auth-04a';
+import { PlayerAuthService, PlayerAuthError, parsePlayerAuthHash, accountPlayability } from './player-auth.js';
 
 const TITLES = Object.freeze({
   login: 'Logowanie', register: 'Rejestracja', account: 'Twoje konto'
@@ -64,6 +64,7 @@ export class PlayerAuthUI {
         this.entry.classList.remove('is-signed-in');
         this.show('login');
         this.notice('Wylogowano.', 'success');
+        this.win.dispatchEvent(new Event('aoh-account-changed'));
       });
     });
   }
@@ -142,6 +143,7 @@ export class PlayerAuthUI {
     this.doc.querySelector('#account-login-form [name="email"]').value = data.email.trim();
     this.show('login');
     this.notice('Konto zostało utworzone. Możesz się teraz zalogować.', 'success');
+    this.win.dispatchEvent(new Event('aoh-account-changed'));
   }
 
   async login(data) {
@@ -149,6 +151,7 @@ export class PlayerAuthUI {
     this.entry.classList.add('is-signed-in');
     this.show('account');
     await this.loadAccount();
+    this.win.dispatchEvent(new Event('aoh-account-changed'));
   }
 
   async loadAccount() {
@@ -159,7 +162,17 @@ export class PlayerAuthUI {
     label.textContent = info.profile?.player_name || 'Konto bez profilu gracza';
     address.textContent = info.user.email;
     this.entry.classList.add('is-signed-in');
-    if (info.profile?.status === 'blocked') this.notice('Konto jest zablokowane.', 'error');
+    const status = accountPlayability(info.profile);
+    const license = this.doc.getElementById('account-license-status');
+    if (license) {
+      const until = info.profile?.license_expires_at;
+      license.textContent = status === 'blocked' ? 'Konto zablokowane'
+        : status === 'unregistered' ? 'Brak profilu gracza'
+        : info.profile.license_kind === 'lifetime' ? 'Licencja Lifetime'
+        : `Licencja do ${new Date(until).toLocaleString('pl-PL')}`;
+    }
+    if (status === 'blocked') this.notice('Konto jest zablokowane.', 'error');
+    else if (status === 'expired') this.notice('Licencja wygasła.', 'error');
   }
 
   async handleRedirect() {
@@ -187,4 +200,4 @@ export function bootstrapPlayerAuth() {
   return ui;
 }
 
-bootstrapPlayerAuth();
+export const playerAuthUI = bootstrapPlayerAuth();

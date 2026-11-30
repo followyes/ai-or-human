@@ -30,8 +30,9 @@ import { moveGameImageToClass, runSequentialMoveBatch } from "../js/content-clas
 import { UploadPreparationWorkerClient } from "../js/upload-worker-client.js";
 import { AdminResultsPanel } from "../js/admin-results-ui.js";
 import { AdminStreakPanel } from "../js/admin-streak-ui.js";
-import { AdminUsersPanel } from "../js/admin-users-ui.js?v=auth04c";
+import { AdminUsersPanel } from "../js/admin-users-ui.js?v=auth05c";
 import { enhanceAdminChoiceSelects } from "../js/admin-choice-select.js";
+import {privateAssetAction} from '../js/admin-private-assets.js';
 
 const adminCard = document.querySelector("#admin-card");
 const tabLibrary = document.querySelector("#tab-library");
@@ -66,6 +67,7 @@ const queueSummary = document.querySelector("#queue-summary");
 const uploadQueue = document.querySelector("#upload-queue");
 
 const inventoryIdleActions = document.querySelector("#inventory-idle-actions");
+const inventoryPrivateStageButton = document.querySelector('#inventory-private-stage');
 const inventoryMoveButton = document.querySelector("#inventory-move");
 const inventoryDeleteManyButton = document.querySelector("#inventory-delete-many");
 const inventoryDeleteActions = document.querySelector("#inventory-delete-actions");
@@ -283,6 +285,7 @@ function syncBusyControls() {
   tabResults.disabled = contentInteractionBusy || resultsPanel.busy || streakPanel.busy || usersPanel.busy;
   const noVisibleRows = filteredInventoryRows().length === 0;
   inventoryMoveButton.disabled = contentInteractionBusy || noVisibleRows;
+  inventoryPrivateStageButton.disabled = contentInteractionBusy || noVisibleRows;
   inventoryDeleteManyButton.disabled = contentInteractionBusy || noVisibleRows;
   inventoryDeleteSelectAllButton.disabled =
     contentInteractionBusy || inventoryActionMode !== "delete" || filteredInventoryRows().length === 0;
@@ -782,10 +785,36 @@ async function reconcileSingleDeleteAuthority() {
 
 async function processSingleDeleteItem(image) {
   await refreshCurrentSessionForMutation();
+  await privateAssetAction('unstage_asset',image.id,currentSession);
   await deleteGameImage({
     session: currentSession,
     image
   });
+}
+
+async function stagePrivateLibrary() {
+  if(!currentSession || uploadBusy || deleteBusy || moveBusy || inventoryBusy || inventoryActionMode!=='idle') return;
+  const targets=inventoryRows.filter(row=>row.is_active!==false);
+  if(!targets.length) return;
+  if(!window.confirm(`Przygotować ${targets.length} obrazów do prywatnej gry?\n\n`+
+    'Operacja kopiuje kolejno obrazy i zużywa miejsce Storage. Można ją bezpiecznie ponowić.')) return;
+  inventoryBusy=true;syncBusyControls();
+  let ready=0;
+  try {
+    for(const image of targets) {
+      setInventoryStatus(`Przygotowywanie prywatnej biblioteki: ${ready+1}/${targets.length}…`);
+      await refreshCurrentSessionForMutation();
+      await privateAssetAction('stage_asset',image.id,currentSession);
+      ready++;
+    }
+    setInventoryStatus(`Gotowe: ${ready} obrazów dostępnych w prywatnej grze.`);
+  } catch(error) {
+    setInventoryStatus(`Przygotowano ${ready}/${targets.length}. ${error?.message||'Operacja przerwana.'}`,
+      {error:true});
+  } finally {
+    inventoryBusy=false;syncBusyControls();
+    try {await refreshStorageUsage({force:true});} catch {}
+  }
 }
 
 const singleDeleteCoordinator = new DeleteDrainCoordinator({
@@ -905,6 +934,8 @@ async function handleBulkDelete() {
 
       try {
         await refreshCurrentSessionForMutation();
+
+        await privateAssetAction('unstage_asset',image.id,currentSession);
 
         await deleteGameImage({
           session: currentSession,
@@ -1425,6 +1456,8 @@ dropZone.addEventListener("drop", (event) => {
   if (uploadEntryReady()) handleFiles(event.dataTransfer?.files);
 });
 
+
+inventoryPrivateStageButton.addEventListener('click',()=>void stagePrivateLibrary());
 
 inventoryMoveButton.addEventListener("click", () => {
   if (uploadBusy || deleteBusy || moveBusy || inventoryBusy) return;

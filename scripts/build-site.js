@@ -2,13 +2,17 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const RUNTIME_ENTRIES = Object.freeze(["index.html", "css", "js", "admin", "assets"]);
+const RUNTIME_ENTRIES = Object.freeze(["index.html", "preview", "css", "js", "admin", "assets"]);
 
 async function copyRuntime(projectRoot, distRoot) {
   for (const entry of RUNTIME_ENTRIES) {
     const source = path.join(projectRoot, entry);
     const target = path.join(distRoot, entry);
-    const stat = await fs.stat(source);
+    const stat = await fs.stat(source).catch(error => {
+      if(entry === 'preview' && error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!stat) continue; // Legacy isolated build fixtures have no AUTH05C preview.
 
     if (stat.isDirectory()) {
       await fs.cp(source, target, { recursive: true });
