@@ -51,7 +51,7 @@ test('AUTH05C-FINAL Admin Edge guards physical canonical image deletion',()=>{
 });
 
 test('AUTH05C-FINAL canonical root starts only authenticated runtime; preview redirects',()=>{
-  assert.match(html,/src="\.\/js\/auth05c-game-ui\.js\?v=auth05final1"/);
+  assert.match(html,/src="\.\/js\/auth05c-game-ui\.js\?v=auth05final2"/);
   assert.doesNotMatch(html,/src="\.\/js\/game\.js\?/);
   assert.match(read('../preview/index.html'),/location\.replace\(/);
   assert.match(ui,/auth\.game\('start'/);

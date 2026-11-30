@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {listGameImages,AdminContentError} from '../js/admin-content.js';
 import {privateAssetAction} from '../js/admin-private-assets.js';
 import {resolveSupabasePublicConfig} from '../js/supabase-public-config.js';
@@ -18,7 +19,7 @@ test('one entry: root Auth-only, preview redirects hash, never load guest runtim
   const root=read('../index.html');
   const preview=read('../preview/index.html');
   const ui=read('../js/auth05c-game-ui.js');
-  assert.match(root,/src="\.\/js\/auth05c-game-ui\.js\?v=auth05final1"/);
+  assert.match(root,/src="\.\/js\/auth05c-game-ui\.js\?v=auth05final2"/);
   assert.doesNotMatch(root,/src="\.\/js\/(game|player-profiles)\.js/);
   assert.match(preview,/location\.replace\(new URL\('\.\.\/' \+ location\.search \+ location\.hash/);
   assert.doesNotMatch(preview,/auth05c-game-ui\.js|id="game-screen"/);
@@ -30,6 +31,61 @@ test('one entry: root Auth-only, preview redirects hash, never load guest runtim
   const workflow=read('../.github/workflows/pages.yml');
   assert.match(workflow,/test ! -e dist\/js\/game\.js/);
   assert.match(workflow,/test ! -e dist\/js\/content-source\.js/);
+});
+
+test('decoded private AVIF actually becomes visible before choices unlock',async()=>{
+  const ui=read('../js/auth05c-game-ui.js');
+  const css=read('../css/style.css');
+  assert.match(css,/#game-image\s*\{[^}]*opacity:\s*0\s*;/);
+  assert.match(css,/#game-image\.is-ready\s*\{[^}]*opacity:\s*1\s*;/);
+
+  const loadSource=ui.slice(ui.indexOf('async function loadCard()'),ui.indexOf('\nfunction startTimer('));
+  const homeSource=ui.slice(ui.indexOf('function home()'),ui.indexOf('\nasync function start()'));
+  assert.match(homeSource,/picture\.classList\.remove\('is-ready'\)/);
+  assert.match(homeSource,/picture\.removeAttribute\('src'\)/);
+
+  const classes=new Set();
+  const picture={
+    src:'data:image/avif;base64,OLD',alt:'',
+    classList:{add:name=>classes.add(name),remove:name=>classes.delete(name)},
+    removeAttribute(name){if(name==='src')this.src='';},
+    async decode(){assert.match(this.src,/^data:image\/avif;base64,/);}
+  };
+  classes.add('is-ready');
+  const imageData='data:image/avif;base64,AAAA';
+  const events=[];
+  const context={
+    generation:0,game:{game_id:'round'},card:null,mode:'classic',stage:'home',
+    cancelTimer(){},feedback:{clear(){}},streakReward:{clear(){}},
+    el:id=>id==='game-image'?picture:{},
+    setAnswersEnabled:value=>{
+      events.push(value?'answers-ready':'answers-disabled');
+      if(value) assert.equal(classes.has('is-ready'),true);
+    },
+    activateScreen(){},
+    swipe:{prepareHidden(){},async reveal(){
+      assert.equal(classes.has('is-ready'),true);
+      events.push('revealed');
+    }},
+    auth:{async game(action){
+      if(action==='card'){
+        assert.equal(classes.has('is-ready'),false,'previous card must be hidden');
+        assert.equal(picture.src,'','previous AVIF must be cleared');
+        return {card_id:'current',image_url:imageData};
+      }
+      if(action==='reveal') return {seconds:7};
+      throw new Error('Unexpected game action: '+action);
+    }},
+    Image:class {src='';async decode(){assert.equal(this.src,imageData);}},
+    awaitPaint:async()=>{},startTimer(){},
+    showError(error){throw error;}
+  };
+  const loadCard=runInNewContext(`${loadSource}\nloadCard`,context);
+  await loadCard();
+  assert.equal(picture.src,imageData);
+  assert.equal(picture.alt,'Obraz do oceny');
+  assert.equal(classes.has('is-ready'),true);
+  assert.deepEqual(events,['answers-disabled','revealed','answers-ready']);
 });
 
 test('all invitations now point to canonical root; old preview remains a redirect',()=>{

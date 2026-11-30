@@ -189,7 +189,7 @@ test('AUTH05C-FINAL root shows only account UI; Admin codes reveal on demand',()
   const admin=readFileSync(join(root,'js/admin-users-ui.js'),'utf8');
   const adminHtml=readFileSync(join(root,'admin/index.html'),'utf8');
   assert.match(html,/id="account-dialog"[^>]+role="dialog"[^>]+aria-modal="true"/);
-  assert.match(html,/auth05c-game-ui\.js\?v=auth05final1/);
+  assert.match(html,/auth05c-game-ui\.js\?v=auth05final2/);
   assert.doesNotMatch(html,/src="\.\/js\/game\.js/);
   assert.match(html,/data-account-panel="register"/);
   assert.doesNotMatch(html,/data-account-panel="(update|forgot|resend|confirm)"/);

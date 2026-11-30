@@ -140,6 +140,9 @@ async function refreshProfile({silent=false}={}) {
 function home() {
   ++generation;cancelTimer();setAnswersEnabled(false);feedback.clear();
   streakReward.clear();swipe.resetVisuals();resultCelebration.leave();
+  const picture=el('game-image');
+  picture.classList.remove('is-ready');
+  picture.removeAttribute('src');
   game=null;card=null;pendingAnswer=null;pendingStart=null;retryOperation=null;
   busy=false;setSetup(false);
 }
@@ -174,6 +177,12 @@ async function start() {
 async function loadCard() {
   const localGeneration=++generation;
   cancelTimer();feedback.clear();streakReward.clear();setAnswersEnabled(false);
+  const picture=el('game-image');
+  // CSS starts #game-image at opacity:0. Clear the previous image before
+  // fetching and set is-ready only after the new AVIF decoded successfully.
+  picture.classList.remove('is-ready');
+  picture.removeAttribute('src');
+  picture.alt='Ładowanie obrazu do oceny';
   try {
     if(!game?.game_id) throw new Error('Missing game');
     activateScreen(el('game-screen'),'gameplay');stage='game';
@@ -181,9 +190,7 @@ async function loadCard() {
     card=await auth.game('card',{game_id:game.game_id});
     let replacements=0;
     for(;;) {
-      const picture=el('game-image');
       picture.removeAttribute('src');
-      picture.alt='Ładowanie obrazu do oceny';
       const preload=new Image();preload.src=card.image_url;
       try {
         await preload.decode();
@@ -192,6 +199,7 @@ async function loadCard() {
         await picture.decode();
         if(localGeneration!==generation) return;
         picture.alt='Obraz do oceny';
+        picture.classList.add('is-ready');
         break;
       } catch {
         if(replacements++>=3) throw new Error('Image decoding failed');
